@@ -46,3 +46,11 @@ For matching Tier 3 digest notes, add links under a `## Connections` or `## See 
 - Links inside `{% comment %}...{% endcomment %}` are indexed by Obsidian for navigation but invisible in Jekyll HTML output. Hidden links between Tier 1 notes still feed `site.data.markdown_links` / `connected_to.html`; only targets containing an `_gm-materials/` path segment are excluded from site data (and exempt from dead-link FAIL when `_gm-materials/` is absent on disk).
 - Never expose `_gm-materials/` paths outside comment blocks.
 - Run `oude lint-wiki` after insertion to confirm no dead-link failures.
+
+## Sandboxed Terminals (agy)
+
+If a command from this skill fails inside a sandboxed shell — agy `run_command` with `BypassSandbox: false` — with exit 127 (`command not found`) for `oude`, `bundle`, or `uv`, or with an unreadable path under `~/.local` (exit 2 / permission denied), the sandbox is the cause: its `PATH` lacks `~/.local/bin` and it cannot read `~/.local` ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). Remedies:
+
+1. Re-run the command with `BypassSandbox: true`; outside the sandbox, `~/.local/bin` is on `PATH`.
+2. Or have the operator mount `~/.local` read-only into the sandbox with a `permissions.allow` rule `read_file(<absolute path to ~/.local>)` in `~/.gemini/antigravity-cli/settings.json`, or enable the `allowNonWorkspaceAccess` setting; then `"$HOME/.local/bin/oude" <command>` works by absolute path.
+3. Or persist a standing `command(oude *)` / `unsandboxed(oude *)` allow rule so per-command bypasses do not prompt.

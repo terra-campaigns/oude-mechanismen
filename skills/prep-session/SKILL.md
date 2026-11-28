@@ -98,3 +98,11 @@ Prepare a tripartite discovery dossier for the location:
 ## Session Prep Artifact
 
 Once all steps are agreed with the GM, compile the complete briefing into a clean Markdown artifact or note (e.g. `_gm-materials/session-preps/<slug>_prep.md`) formatted for quick reference behind the GM screen during play.
+
+## Sandboxed Terminals (agy)
+
+If a command from this skill fails inside a sandboxed shell — agy `run_command` with `BypassSandbox: false` — with exit 127 (`command not found`) for `oude`, `bundle`, or `uv`, or with an unreadable path under `~/.local` (exit 2 / permission denied), the sandbox is the cause: its `PATH` lacks `~/.local/bin` and it cannot read `~/.local` ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). Remedies:
+
+1. Re-run the command with `BypassSandbox: true`; outside the sandbox, `~/.local/bin` is on `PATH`.
+2. Or have the operator mount `~/.local` read-only into the sandbox with a `permissions.allow` rule `read_file(<absolute path to ~/.local>)` in `~/.gemini/antigravity-cli/settings.json`, or enable the `allowNonWorkspaceAccess` setting; then `"$HOME/.local/bin/oude" <command>` works by absolute path.
+3. Or persist a standing `command(oude *)` / `unsandboxed(oude *)` allow rule so per-command bypasses do not prompt.

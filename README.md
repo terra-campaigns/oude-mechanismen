@@ -132,6 +132,16 @@ If you already have a Markdown-based Obsidian campaign vault:
 - [Vault Migration Guide](docs/MIGRATION_GUIDE.md) — move an existing vault off Google Drive onto `_gm-materials/` + Obsidian Sync (`drive_dir: .`), re-anchor `references.json`, and validate with `oude doctor` / `oude audit`.
 - [Dynamic Gem Operator Guide](docs/DYNAMIC_GEM.md) — install, configure, customise, and update the `oude-mechanismen` RubyGem that powers the Jekyll build in-memory.
 
+## Sandboxed Agent Harnesses (agy)
+
+When an agent runs commands in a sandboxed shell (agy `run_command` with `BypassSandbox: false`), the sandbox `PATH` does not include `~/.local/bin` and the sandbox cannot read `~/.local`, so `oude` (and `bundle`/`uv`) fail with exit 127 and the installed skills under `~/.local/share/oude-mechanismen/` are invisible to shell commands ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). The sandbox otherwise has read/write access to the workspace, artefact/scratch directories, system directories (`/usr`, `/etc`), and `/tmp`, with no network access by default. Sanctioned remedies:
+
+- Re-run the command with `BypassSandbox: true` — outside the sandbox, `~/.local/bin` is on `PATH`.
+- Or mount `~/.local` read-only into the sandbox via a `permissions.allow` rule `read_file(<absolute path to ~/.local>)` in `~/.gemini/antigravity-cli/settings.json`, or enable the `allowNonWorkspaceAccess` setting; then `"$HOME/.local/bin/oude" <command>` works by absolute path.
+- Or persist a standing `command(oude *)` / `unsandboxed(oude *)` allow rule so per-command bypasses do not prompt.
+
+The campaign skills carry the same guidance in their `## Sandboxed Terminals (agy)` section.
+
 ## Updating the Engine
 
 To update the engine across downstream campaign vaults when a new release of `oude-mechanismen` is published:

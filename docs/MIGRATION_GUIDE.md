@@ -7,6 +7,7 @@ Step-by-step cutover of an existing campaign vault (such as `hostile` or `charge
 ## Prerequisites
 
 - `oude` CLI installed and on `PATH` (`uv tool install git+https://github.com/terra-campaigns/oude-mechanismen.git`).
+- When agents run in a sandboxed shell (agy `run_command` with `BypassSandbox: false`), the sandbox cannot read `~/.local` and its `PATH` lacks `~/.local/bin` — see the Troubleshooting table and [issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121).
 - Obsidian Sync account with the `obsidian-sync.service` daemon running on both machines (host-level contract; `oude doctor` cannot verify it).
 - A local Pillar 3 directory for sourcebook PDFs (local-only disk outside Git and Obsidian Sync), e.g. `~/Repos/rpg-sourcebooks/` on each machine (or `smb://artemis.local/rpg`). Never commit PDFs to the public vault.
 
@@ -171,3 +172,4 @@ oude digest --validate _gm-materials/digests
 | Jekyll build fails after gem update | `bundle update oude-mechanismen`, then `bundle exec jekyll build`; see [DYNAMIC_GEM.md](DYNAMIC_GEM.md). |
 | `bundle: command not found` on Debian 13 (`trixie`) | Use `bundle3.3` or symlink `~/.local/bin/bundle -> /usr/bin/bundle3.3`; `oude doctor` detects `bundle3.3` automatically. |
 | Obsidian Sync restores deleted `_includes/`, `_data/`, or uploads `vendor/` | Apply `ob sync-config --configs "" --file-types image,audio,video,pdf --excluded-folders "_site,vendor,.jekyll-cache,.sass-cache,.bundle,.githooks,.agents,bin,_data"` (Step 6), run `bundle config set --local path ~/.local/share/bundle/<campaign>`, and clean up with `oude doctor --fix`. |
+| `oude: command not found` inside a sandboxed agent shell (agy) | The sandbox `PATH` lacks `~/.local/bin` and cannot read `~/.local`; re-run with `BypassSandbox: true`, or allow `~/.local` via a `permissions.allow` `read_file(...)` rule / `allowNonWorkspaceAccess` in `~/.gemini/antigravity-cli/settings.json` ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). |

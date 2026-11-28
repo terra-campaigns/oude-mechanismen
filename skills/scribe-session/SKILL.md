@@ -35,8 +35,6 @@ Execute the engine's local extraction command from the target campaign workspace
 oude scribe "<input_file>"
 ```
 
-*(Or direct script fallback: `python3 "${OUDE_MECHANISMEN_DIR:-$HOME/Repos/oude-mechanismen}/scripts/scribe_session.py" "<input_file>"`).*
-
 *(Note: If `<input_file>` is omitted, `oude scribe` automatically discovers the latest recording or transcript in `~/Private/rpg-sessions/<campaign>/`.)*
 
 This local execution:
@@ -163,17 +161,13 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
 
 ### Step 6: Build Verification & Git Feature Branch Staging (Pass 5)
 
-1. **Refresh Semantic Catalogue:**
-   ```bash
-   ruby --disable-gems _plugins/data_extractor.rb
-   ```
-2. **Verify Site Build:**
+1. **Refresh Semantic Catalogue & Verify Site Build:**
    ```bash
    bundle exec jekyll build
    ```
-3. **Stage Feature Branch:**
+2. **Stage Feature Branch:**
    Checkout dedicated feature branch `efsalvarenga/session-<num>-<slug>`, stage modified chapter and character files, and present the completion dossier to the GM.
-4. **Post-Merge & PR Closure Cleanup:**
+3. **Post-Merge & PR Closure Cleanup:**
    Once the pull request is merged (or closed) on GitHub:
    ```bash
    git checkout main && git pull
@@ -181,3 +175,11 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
    git fetch --prune
    ```
    Never retain stale merged feature branches locally or on remote.
+
+## Sandboxed Terminals (agy)
+
+If a command from this skill fails inside a sandboxed shell — agy `run_command` with `BypassSandbox: false` — with exit 127 (`command not found`) for `oude`, `bundle`, or `uv`, or with an unreadable path under `~/.local` (exit 2 / permission denied), the sandbox is the cause: its `PATH` lacks `~/.local/bin` and it cannot read `~/.local` ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). Remedies:
+
+1. Re-run the command with `BypassSandbox: true`; outside the sandbox, `~/.local/bin` is on `PATH`.
+2. Or have the operator mount `~/.local` read-only into the sandbox with a `permissions.allow` rule `read_file(<absolute path to ~/.local>)` in `~/.gemini/antigravity-cli/settings.json`, or enable the `allowNonWorkspaceAccess` setting; then `"$HOME/.local/bin/oude" <command>` works by absolute path.
+3. Or persist a standing `command(oude *)` / `unsandboxed(oude *)` allow rule so per-command bypasses do not prompt.

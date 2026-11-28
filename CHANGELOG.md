@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Removed broken cwd-relative script fallbacks from skill docs (`python3 scripts/...` assumed the engine checkout as cwd; `${OUDE_MECHANISMEN_DIR:-$HOME/Repos/oude-mechanismen}` hardcoded one machine) and stale `ruby --disable-gems _plugins/data_extractor.rb` references (replaced with `bundle exec jekyll build`); the nine shell-out skills now carry a `## Sandboxed Terminals (agy)` section covering exit-127 / unreadable-`~/.local` failures in agy sandboxed shells with the sanctioned remedies (`BypassSandbox: true`, `permissions.allow` `read_file(~/.local/...)` mounts, `allowNonWorkspaceAccess`, standing `command(oude *)` rules); README and the migration guide document the same ([#121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)).
+
 ## [0.10.0] - 2026-11-27
 
 ### Added

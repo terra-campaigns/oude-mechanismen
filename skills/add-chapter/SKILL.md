@@ -182,7 +182,7 @@ Run the deterministic chapter linter across the target file:
 oude lint <path_to_chapter.md>
 ```
 
-*(For bilingual files, pass `--bilingual` if not auto-detected; pass `--format json` for agentic consumption; direct script fallback: `python3 scripts/lint_chapter.py <path_to_chapter.md>`).*
+*(For bilingual files, pass `--bilingual` if not auto-detected; pass `--format json` for agentic consumption.)*
 
 - **Verification:**
   - 2 to 4 subheaders (`## Heading`).
@@ -211,7 +211,7 @@ Verify static site cohesion and referenced assets:
   - All internal relative markdown links resolve to existing files on disk.
   - All referenced image assets exist in `imgs/` or gallery paths.
   - Sequential episode numbering and chronological date (`nav_order`) align with campaign timeline.
-  - Tier 1 catalogue compiled cleanly (`ruby --disable-gems _plugins/data_extractor.rb`).
+- Tier 1 catalogue compiled cleanly (`bundle exec jekyll build`).
   - Static site builds without Liquid errors (`bundle exec jekyll build`).
 - **Pass Criterion:** Zero broken links or missing asset paths.
 
@@ -234,7 +234,7 @@ No gate may be reported as `PASS` without its underlying verification check havi
 
 After achieving an overall verdict of `READY`:
 
-1. Refresh the Tier 1 catalogue: `ruby --disable-gems _plugins/data_extractor.rb`.
+1. Refresh the Tier 1 catalogue: `bundle exec jekyll build`.
 2. Confirm the Jekyll build succeeds: `bundle exec jekyll build`.
 3. In downstream engineering repositories (`AretePX/*`), commit changes to a dedicated feature branch.
 4. In personal life vaults (`~/Repos/arete`), leave modified files unstaged for manual operator review.
@@ -244,3 +244,11 @@ After achieving an overall verdict of `READY`:
    git branch -d <feature-branch>
    git fetch --prune
    ```
+
+## Sandboxed Terminals (agy)
+
+If a command from this skill fails inside a sandboxed shell — agy `run_command` with `BypassSandbox: false` — with exit 127 (`command not found`) for `oude`, `bundle`, or `uv`, or with an unreadable path under `~/.local` (exit 2 / permission denied), the sandbox is the cause: its `PATH` lacks `~/.local/bin` and it cannot read `~/.local` ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). Remedies:
+
+1. Re-run the command with `BypassSandbox: true`; outside the sandbox, `~/.local/bin` is on `PATH`.
+2. Or have the operator mount `~/.local` read-only into the sandbox with a `permissions.allow` rule `read_file(<absolute path to ~/.local>)` in `~/.gemini/antigravity-cli/settings.json`, or enable the `allowNonWorkspaceAccess` setting; then `"$HOME/.local/bin/oude" <command>` works by absolute path.
+3. Or persist a standing `command(oude *)` / `unsandboxed(oude *)` allow rule so per-command bypasses do not prompt.

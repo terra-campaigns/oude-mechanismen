@@ -119,7 +119,7 @@ After writing the file:
 1. Verify that all internal links resolve to existing files.
 2. Confirm the heading spacing rule (blank line after any markdown headings).
 3. Ensure British English spelling throughout.
-4. Refresh the Tier 1 catalogue: `ruby --disable-gems _plugins/data_extractor.rb`.
+4. Refresh the Tier 1 catalogue: `bundle exec jekyll build`.
 5. Leave the created file unstaged in git for user review.
 6. If working on a dedicated feature branch for PR review, perform local branch cleanup once merged or closed:
    ```bash
