@@ -346,6 +346,32 @@
         "class": "ParseError",
         "messageContains": "selectUnique"
       }
+    },
+    {
+      "id": "err-attribute-self-reference",
+      "lhs": "creature\n  goblin\n    name = [b.name]",
+      "rhs": "[b = creature][b.name]",
+      "seed": 1,
+      "loadText": null,
+      "expect": {
+        "type": "error",
+        "class": "CycleError",
+        "messageContains": "cycle"
+      }
+    },
+    {
+      "id": "nested-import-namespaces",
+      "lhs": "{import:outer}\nmain\n  [outer.base] + [inner.deep]",
+      "rhs": "[main]",
+      "seed": 2468,
+      "loadText": {
+        "outer": "{import:inner}\nbase\n  bolt",
+        "inner": "deep\n  spark\n  wire"
+      },
+      "expect": {
+        "type": "ok",
+        "output": "bolt + wire"
+      }
     }
   ]
 }

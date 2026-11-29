@@ -52,9 +52,9 @@ export class LoadError extends Error {
   }
 }
 
-export const MAX_DEPTH = 64;
-export const MAX_EXPANSIONS = 10000;
-export const MAX_OUTPUT_CHARS = 1048576; // 1 MiB of rendered text
+const MAX_DEPTH = 64;
+const MAX_EXPANSIONS = 10000;
+const MAX_OUTPUT_CHARS = 1048576; // 1 MiB of rendered text
 const MAX_WEIGHT = 1e6;
 const HEADER_RE = /^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/;
 const IMPORT_RE = /^\{import:([^}]+)\}$/;
@@ -416,7 +416,18 @@ function attributeAccess(v, name, ctx) {
     if (!val.attrs.has(name)) {
       throw new UndefinedReference(`attribute .${name} is not defined on the item drawn from [${val.list}]`);
     }
-    return evalText(val.attrs.get(name), ctx);
+    // Attribute values are re-evaluated on access; count the expansion and
+    // guard the path so a self-referencing attribute raises a typed error
+    // instead of exhausting the call stack.
+    const attrPath = `${val.list}.${name}`;
+    countExpansion(ctx);
+    guardPath(attrPath, ctx);
+    ctx.path.push(attrPath);
+    try {
+      return evalText(val.attrs.get(name), ctx);
+    } finally {
+      ctx.path.pop();
+    }
   }
   throw new ParseError(`.${name} attribute access requires an assigned list item`, {
     construct: "attribute access", list: currentList(ctx),

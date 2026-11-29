@@ -205,6 +205,33 @@ class TestE2EJekyllBuild(unittest.TestCase):
         self.assertIn("oude-generator-output-sample", page)
         self.assertIn("assets/oude/oude-generator.js", page)
 
+    def test_6_symlinked_generators_root_emits_nothing(self):
+        """A symlinked systems/generators root (e.g. -> ../_gm-materials) must emit no generator assets."""
+        generators = self.vault / "systems" / "generators"
+        backup = self.vault / "systems" / "generators_real"
+        generators.rename(backup)
+        os.symlink("../_gm-materials", generators)
+        try:
+            result = _run(
+                ["bundle", "exec", "jekyll", "build"],
+                cwd=self.vault,
+                env_extra=self.bundle_env,
+                timeout=300,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+            gen_dir = self.vault / "_site" / "assets" / "oude" / "generators"
+            emitted = sorted(p.name for p in gen_dir.iterdir()) if gen_dir.is_dir() else []
+            self.assertEqual(emitted, [], "a symlinked allowlist root must not emit any generator JSON")
+            # The engine module itself still ships from the gem.
+            self.assertTrue((self.vault / "_site" / "assets" / "oude" / "oude-generator.js").is_file())
+            # No Tier-2 content leaks into the emitted assets.
+            for asset in (self.vault / "_site" / "assets").rglob("*"):
+                if asset.is_file():
+                    self.assertNotIn("leaked", asset.read_text(encoding="utf-8", errors="ignore"))
+        finally:
+            generators.unlink()
+            backup.rename(generators)
+
 
 if __name__ == "__main__":
     unittest.main()

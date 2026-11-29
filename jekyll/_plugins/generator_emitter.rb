@@ -55,7 +55,15 @@ module OudeMechanismen
         next unless base.end_with?("_lhs.md")
 
         name = base.delete_suffix("_lhs.md")
-        lhs_by_name[name] = path if NAME_PATTERN.match?(name)
+        unless NAME_PATTERN.match?(name)
+          Jekyll.logger.warn "generator_emitter:", "skipping #{base}: generator names must match #{NAME_PATTERN}"
+          next
+        end
+        if lhs_by_name.key?(name)
+          Jekyll.logger.warn "generator_emitter:", "duplicate generator name #{name} (#{lhs_by_name[name]} and #{path}); keeping the first"
+          next
+        end
+        lhs_by_name[name] = path
       end
       lhs_by_name.each do |name, lhs_path|
         rhs_path = File.join(File.dirname(lhs_path), "#{name}_rhs.md")
@@ -64,9 +72,14 @@ module OudeMechanismen
           Jekyll.logger.warn "generator_emitter:", "skipping #{name}: missing or unsafe #{name}_rhs.md"
           next
         end
+        lhs = safe_read(site.source, lhs_path)
+        if lhs.nil?
+          Jekyll.logger.warn "generator_emitter:", "skipping #{name}: #{File.basename(lhs_path)} became unreadable after the scan"
+          next
+        end
         begin
-          lhs = resolve_generator_lhs(File.read(lhs_path, encoding: "utf-8"), site.source, [File.realpath(lhs_path)])
-          content = JSON.generate({ "name" => name, "lhs" => lhs, "rhs" => rhs })
+          merged = render_blocks(resolve_blocks(parse_blocks(lhs), site.source, [File.realpath(lhs_path)], nil))
+          content = JSON.generate({ "name" => name, "lhs" => merged, "rhs" => rhs })
         rescue StandardError => e
           Jekyll.logger.error "generator_emitter:", "failed to emit generator #{name}: #{e.message}"
           next
@@ -75,12 +88,34 @@ module OudeMechanismen
       end
     end
 
+    # The allowlist root, but only when no component of the allowlist path is
+    # a symlink: the root itself must not be a symlink, and its realpath must
+    # equal the expectation computed from the realpath of the vault source.
+    # Returns nil (nothing may be emitted) otherwise. This is the single
+    # realpath-root helper used by the scan, safe_read, and import resolution.
+    def allowlist_root(source)
+      root = File.join(source, GENERATORS_DIR)
+      return nil unless File.directory?(root)
+      return nil if File.symlink?(root)
+
+      real_root = File.realpath(root)
+      return nil unless real_root == File.join(File.realpath(source), GENERATORS_DIR)
+
+      real_root
+    rescue StandardError
+      nil
+    end
+
     # Allowlisted scan of systems/generators/**: no hidden or
     # underscore-prefixed segments, no symlinks, realpath containment.
+    # A symlinked allowlist root rejects the whole scan (nothing is emitted).
     def scan_generator_files(source)
-      root = File.join(source, GENERATORS_DIR)
-      return [] unless File.directory?(root)
+      if allowlist_root(source).nil?
+        Jekyll.logger.error "generator_emitter:", "#{GENERATORS_DIR} is missing, not a directory, or reached through a symlink; no generators will be emitted"
+        return []
+      end
 
+      root = File.join(source, GENERATORS_DIR)
       files = []
       Dir.glob(File.join(root, "**", "*"), File::FNM_DOTMATCH).sort.each do |path|
         rel = path.delete_prefix("#{root}/")
@@ -96,7 +131,8 @@ module OudeMechanismen
     # Returns the file content only when the path is a regular, non-symlink
     # file whose realpath stays inside the allowlisted generators directory.
     def safe_read(source, path)
-      real_root = File.realpath(File.join(source, GENERATORS_DIR))
+      real_root = allowlist_root(source)
+      return nil if real_root.nil?
       return nil if File.symlink?(path)
       return nil unless File.file?(path)
 
@@ -117,7 +153,9 @@ module OudeMechanismen
     end
 
     def resolve_import_target(spec, source)
-      real_root = File.realpath(File.join(source, GENERATORS_DIR))
+      real_root = allowlist_root(source)
+      raise "cannot resolve {import:#{spec}}: #{GENERATORS_DIR} is unavailable" if real_root.nil?
+
       ["#{spec}_lhs.md", "#{spec}.md"].each do |rel|
         candidate = File.join(real_root, rel)
         content = safe_read(source, candidate)
@@ -126,15 +164,40 @@ module OudeMechanismen
       raise "cannot resolve {import:#{spec}} under #{GENERATORS_DIR}"
     end
 
-    # Resolves {import:...} lines recursively, merging imported lists under
-    # a namespace prefix ("spec.listname", "/" becomes "_").
-    def resolve_generator_lhs(lhs_text, source, seen)
-      out = +""
-      lhs_text.each_line do |line|
-        stripped = line.strip
-        import = stripped.match(IMPORT_PATTERN)
+    # Parses LHS text into blocks: list headers at column 0 with their
+    # indented body lines, plus {import:...} directives. Import directives
+    # are recognised at column 0 only, matching the JS engine's parser.
+    def parse_blocks(text)
+      blocks = []
+      current = nil
+      text.each_line do |line|
+        next if line.strip.empty?
+
+        if line.start_with?(" ")
+          current[:lines] << line if current
+          next
+        end
+        import = line.chomp.match(IMPORT_PATTERN)
         if import
-          spec = import[1].strip
+          blocks << { import: import[1].strip }
+          current = nil
+        else
+          current = { header: line.chomp, lines: [] }
+          blocks << current
+        end
+      end
+      blocks
+    end
+
+    # Resolves {import:...} directives recursively. Like the JS engine, each
+    # imported file's own lists are merged under that import's namespace
+    # prefix ("spec.listname", "/" becomes "_"); lists pulled in by a nested
+    # import keep their own importer's prefix.
+    def resolve_blocks(blocks, source, seen, namespace)
+      resolved = []
+      blocks.each do |block|
+        if block[:import]
+          spec = block[:import]
           raise "unsafe import path {import:#{spec}}" unless safe_import_spec?(spec)
 
           target, imported = resolve_import_target(spec, source)
@@ -142,19 +205,17 @@ module OudeMechanismen
             raise "circular import detected: #{([*seen, target].join(" -> "))}"
           end
 
-          inner = resolve_generator_lhs(imported, source, seen + [target])
-          out << prefix_headers(inner, spec.tr("/", "_"))
+          resolved.concat(resolve_blocks(parse_blocks(imported), source, seen + [target], spec.tr("/", "_")))
         else
-          out << line
+          block[:header] = "#{namespace}.#{block[:header]}" if namespace
+          resolved << block
         end
       end
-      out
+      resolved
     end
-    def prefix_headers(text, namespace)
-      prefix = "#{namespace}."
-      text.each_line.map do |line|
-        line.start_with?(" ") || line.strip.empty? ? line : "#{prefix}#{line}"
-      end.join
+
+    def render_blocks(blocks)
+      blocks.map { |block| "#{block[:header]}\n#{block[:lines].join}" }.join
     end
   end
 end

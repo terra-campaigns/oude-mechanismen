@@ -39,8 +39,19 @@ jobs:
 
       - name: Guard against DOM injection sinks in the engine and includes
         run: |
-          if grep -rnE 'innerHTML|outerHTML|insertAdjacentHTML' js/ jekyll/_includes/; then
-            echo "ERROR: forbidden DOM sink (innerHTML/outerHTML/insertAdjacentHTML) found in js/ or jekyll/_includes/" >&2
+          PATTERN='innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function\(|document\.write|srcdoc'
+          test -d js/ || { echo "ERROR: js/ directory is missing" >&2; exit 1; }
+          test -d jekyll/_includes/ || { echo "ERROR: jekyll/_includes/ directory is missing" >&2; exit 1; }
+          out=$(grep -rnE "$PATTERN" js/ jekyll/_includes/ 2>&1)
+          rc=$?
+          if [ "$rc" -eq 0 ]; then
+            printf '%s\n' "$out" >&2
+            echo "ERROR: forbidden DOM sink found in js/ or jekyll/_includes/" >&2
+            exit 1
+          fi
+          if [ "$rc" -ne 1 ]; then
+            printf '%s\n' "$out" >&2
+            echo "ERROR: sink grep itself failed with exit $rc (a missing path must fail the step, not pass silently)" >&2
             exit 1
           fi
           echo "OK: no DOM injection sinks in js/ or jekyll/_includes/"

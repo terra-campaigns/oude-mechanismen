@@ -27,16 +27,18 @@
   {% endunless %}
 {% endif %}
 {% if generator_valid %}
+{% capture generator_seq %}{% increment generator_seq %}{% endcapture %}
 <div class="oude-generator" data-generator="{{ generator_name | escape }}">
-  <pre class="oude-generator-output" id="oude-generator-output-{{ generator_name | escape }}">Loading generator&hellip;</pre>
-  <button type="button" class="oude-generator-reroll" id="oude-generator-reroll-{{ generator_name | escape }}">Re-roll</button>
+  <pre class="oude-generator-output" id="oude-generator-output-{{ generator_name | escape }}-{{ generator_seq | escape }}">Loading generator&hellip;</pre>
+  <button type="button" class="oude-generator-reroll" id="oude-generator-reroll-{{ generator_name | escape }}-{{ generator_seq | escape }}">Re-roll</button>
   <noscript><p class="oude-generator-noscript">This generator runs locally and needs JavaScript enabled.</p></noscript>
 </div>
 <script type="module">
   const generatorName = {{ generator_name | jsonify }};
+  const generatorSeq = {{ generator_seq | default: "0" | jsonify }};
   const generatorBase = {{ site.baseurl | default: "" | jsonify }};
-  const output = document.getElementById(`oude-generator-output-${generatorName}`);
-  const button = document.getElementById(`oude-generator-reroll-${generatorName}`);
+  const output = document.getElementById(`oude-generator-output-${generatorName}-${generatorSeq}`);
+  const button = document.getElementById(`oude-generator-reroll-${generatorName}-${generatorSeq}`);
   const engineUrl = `${generatorBase}/assets/oude/oude-generator.js`;
   const dataUrl = `${generatorBase}/assets/oude/generators/${encodeURIComponent(generatorName)}.json`;
 
@@ -82,7 +84,10 @@
         const result = engine.generate({ lhs: data.lhs, rhs: data.rhs }, { rng });
         output.textContent = `${toPlainText(result)}\nseed: ${seed}`;
       } catch (err) {
-        output.textContent = `${err && err.name ? err.name : "Error"}: ${err && err.message ? err.message : err}`;
+        const where = err && err.file
+          ? ` at ${err.file}${err.list ? ` list ${err.list}` : ""}${err.line != null ? ` line ${err.line}` : ""}`
+          : "";
+        output.textContent = `${err && err.name ? err.name : "Error"}: ${err && err.message ? err.message : err}${where}`;
       }
     };
     render();

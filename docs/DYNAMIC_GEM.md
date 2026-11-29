@@ -49,6 +49,18 @@ ruby tests/test_dynamic_gem.rb                   # JekyllHeadlessTest: gem build
 - **Art filter presets**: `.agents/context/aesthetics.yml`.
 - **Agent skills & procedural tooling**: the Python CLI and global skills (`oude init`, `oude install-skills`, `oude doctor`, `oude digest`, `oude audit`, …) are distributed separately via `uv` (ADR 002) and registered in `~/.gemini/config/skills.json` — the gem covers only the Jekyll build.
 
+## Local generators (perchance-style, design 008)
+
+The gem also ships a dependency-free, client-side generator engine (`js/oude-generator.mjs`, emitted to `/assets/oude/oude-generator.js` at build time) and the `jekyll/_includes/generator.html` Liquid include. Generator definitions stay in the vault, keeping the engine setting-agnostic.
+
+To opt a page in, create a definition pair under the allowlisted `systems/generators/` directory — `<name>_lhs.md` holding the list definitions (the LHS) and `<name>_rhs.md` holding the output template (the RHS) — then include the generator on any page:
+
+```liquid
+{% include generator.html name="<name>" %}
+```
+
+The build resolves `{import:...}` lines in the LHS at build time and emits exactly one JSON document per generator at `/assets/oude/generators/<name>.json`. The page renders the result in a monospace block on load, with a re-roll button, and honours a `#seed=<n>` URL hash for reproducible output. Only regular files under `systems/generators/` are ever emitted: hidden and underscore-prefixed segments are skipped, and symlinks — including a symlinked `systems/generators` root — are rejected with realpath containment, so `_gm-materials/` content can never be published this way. See [design 008](designs/008_local_generator_engine.md) for the supported syntax subset and the typed errors vault authors may hit.
+
 ## Engine branches: `main` vs `develop`
 
 The engine repository uses a two-branch flow. `main` is release-only and always sits exactly on the latest `vX.Y.Z` tag, so vaults pin the gem `tag:` (and the `uv tool install …@<tag>` CLI) to a release tag on `main`. All unreleased feature and fix work integrates on `develop`, the default base for pull requests; CI runs on both branches. `develop` is promoted to `main` only via a release-cut PR (`VERSION` bump plus a dated `CHANGELOG.md` section), after which the `vX.Y.Z` tag is created.
