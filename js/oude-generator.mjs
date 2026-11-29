@@ -364,13 +364,17 @@ function expandItem(list, item, ctx) {
   }
 }
 
-function expandList(name, ctx) {
+function guardPath(name, ctx) {
   if (ctx.path.includes(name)) {
     throw new CycleError(`reference cycle detected: ${[...ctx.path, name].join(" -> ")}`);
   }
   if (ctx.path.length >= MAX_DEPTH) {
     throw new CycleError(`reference depth limit of ${MAX_DEPTH} exceeded at [${name}]`);
   }
+}
+
+function expandList(name, ctx) {
+  guardPath(name, ctx);
   countExpansion(ctx);
   const list = ctx.lists.get(name);
   if (!list) throw new UndefinedReference(`undefined reference [${name}]`);
@@ -381,12 +385,7 @@ function expandList(name, ctx) {
 
 // .selectUnique(n): weighted partial Fisher–Yates over the item order.
 function selectUnique(name, n, ctx) {
-  if (ctx.path.includes(name)) {
-    throw new CycleError(`reference cycle detected: ${[...ctx.path, name].join(" -> ")}`);
-  }
-  if (ctx.path.length >= MAX_DEPTH) {
-    throw new CycleError(`reference depth limit of ${MAX_DEPTH} exceeded at [${name}]`);
-  }
+  guardPath(name, ctx);
   const list = ctx.lists.get(name);
   if (!list) throw new UndefinedReference(`undefined reference [${name}]`);
   const size = list.items.length;

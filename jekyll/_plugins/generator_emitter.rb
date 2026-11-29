@@ -81,7 +81,6 @@ module OudeMechanismen
       root = File.join(source, GENERATORS_DIR)
       return [] unless File.directory?(root)
 
-      real_root = File.realpath(root)
       files = []
       Dir.glob(File.join(root, "**", "*"), File::FNM_DOTMATCH).sort.each do |path|
         rel = path.delete_prefix("#{root}/")
