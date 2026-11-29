@@ -59,11 +59,13 @@ class JekyllHeadlessTest < Minitest::Test
   def test_gem_archive_bundles_engine_assets
     contents = Gem::Package.new(@gem_file).contents
     %w[
-      lib/oude-mechanismen.rb
       lib/oude_mechanismen.rb
       lib/oude_mechanismen/version.rb
+      js/oude-generator.mjs
       jekyll/_plugins/data_extractor.rb
+      jekyll/_plugins/generator_emitter.rb
       jekyll/_includes/connected_to.html
+      jekyll/_includes/generator.html
       jekyll/_includes/header_chapter.md
       jekyll/_includes/header_directories.md
       jekyll/_includes/image_gallery.html
@@ -78,6 +80,7 @@ class JekyllHeadlessTest < Minitest::Test
     out, err, status = Open3.capture3(isolated_env, RbConfig.ruby, "-e", <<~RUBY)
       require "oude-mechanismen"
       abort "data extractor plugin not loaded" unless defined?(Jekyll::DataExtractorGenerator)
+      abort "generator emitter plugin not loaded" unless defined?(Jekyll::GeneratorEmitter)
       abort "includes path outside scratch GEM_HOME" unless OudeMechanismen::INCLUDES_PATH.start_with?(#{@gem_home.dump})
       abort "bundled includes missing" unless Dir.exist?(OudeMechanismen::INCLUDES_PATH)
       puts OudeMechanismen::VERSION

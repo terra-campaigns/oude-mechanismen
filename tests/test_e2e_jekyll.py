@@ -45,13 +45,12 @@ def _write_fixture_vault(vault: Path) -> None:
                 'title: "Fixture Vault"',
                 "plugins:",
                 "  - oude-mechanismen",
-                "exclude:",
                 '  - ".agents"',
+                '  - "_gm-materials"',
                 '  - "Gemfile"',
                 '  - "Gemfile.lock"',
                 '  - "vendor"',
                 '  - ".bundle"',
-                "",
             ]
         ),
         encoding="utf-8",
@@ -75,6 +74,26 @@ def _write_fixture_vault(vault: Path) -> None:
         f'gem "oude-mechanismen", path: {json.dumps(str(REPO_ROOT))}\n'
     )
     (vault / "Gemfile").write_text(gemfile, encoding="utf-8")
+
+    # Sample generator page and systems/generators/ pair (issue #134, design 008).
+    (vault / "generators.md").write_text(
+        '---\ntitle: Generators\n---\n\n# Generators\n\n{% include generator.html name="sample" %}\n',
+        encoding="utf-8",
+    )
+    generators = vault / "systems" / "generators"
+    generators.mkdir(parents=True)
+    (generators / "shared_lhs.md").write_text("thing\n  alpha\n  beta\n", encoding="utf-8")
+    (generators / "sample_lhs.md").write_text(
+        "{import:shared}\nsample\n  [shared.thing] unit\n",
+        encoding="utf-8",
+    )
+    (generators / "sample_rhs.md").write_text("Dossier: [sample]!\n", encoding="utf-8")
+    # A symlink into a fake _gm-materials/ must never be emitted as a generator.
+    gm = vault / "_gm-materials"
+    gm.mkdir()
+    (gm / "secret_lhs.md").write_text("secret\n  leaked\n", encoding="utf-8")
+    os.symlink(gm / "secret_lhs.md", generators / "evil_lhs.md")
+    (generators / "evil_rhs.md").write_text("[evil]\n", encoding="utf-8")
 
 
 def _run(cmd, cwd: Path, env_extra: dict, timeout: int = 600) -> subprocess.CompletedProcess:
@@ -159,6 +178,31 @@ class TestE2EJekyllBuild(unittest.TestCase):
             )
         finally:
             override.unlink(missing_ok=True)
+
+    def test_5_generator_engine_assets_emitted(self):
+        """Design 008 (#134): the emitter ships the engine module and generator JSON."""
+        self.assertEqual(self.build.returncode, 0, self.build.stderr[-2000:])
+        site = self.vault / "_site"
+        engine_js = site / "assets" / "oude" / "oude-generator.js"
+        self.assertTrue(engine_js.is_file(), "emitter must ship /assets/oude/oude-generator.js")
+        self.assertGreater(engine_js.stat().st_size, 0)
+
+        generators_dir = site / "assets" / "oude" / "generators"
+        self.assertTrue(generators_dir.is_dir(), "emitter must ship /assets/oude/generators/")
+        emitted = sorted(p.name for p in generators_dir.iterdir())
+        self.assertEqual(emitted, ["sample.json"], "only the allowlisted sample generator may be emitted")
+        data = json.loads((generators_dir / "sample.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["name"], "sample")
+        self.assertIn("shared.thing", data["lhs"], "{import:shared} must be merged with a namespace prefix")
+        self.assertIn("[sample]", data["rhs"])
+
+        self.assertFalse(
+            (generators_dir / "evil.json").exists(),
+            "a symlink into _gm-materials/ must never be emitted as a generator",
+        )
+        page = (site / "generators.html").read_text(encoding="utf-8")
+        self.assertIn("oude-generator-output-sample", page)
+        self.assertIn("assets/oude/oude-generator.js", page)
 
 
 if __name__ == "__main__":
