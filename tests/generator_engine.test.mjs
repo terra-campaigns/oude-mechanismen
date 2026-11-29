@@ -18,12 +18,26 @@ const { vectors } = JSON.parse(readFileSync(join(here, "fixtures", "generator_ve
 
 assert.ok(Array.isArray(vectors) && vectors.length > 0, "vectors fixture must contain vectors");
 
+// Builds a sync loadText serving a synthetic non-circular {import:...} chain
+// i1 -> i2 -> ... -> i<depth>, each file defining one list "l".
+function chainLoadText(spec) {
+  const re = new RegExp(`^${spec.prefix}(\\d+)$`);
+  return (name) => {
+    const m = typeof name === "string" ? name.match(re) : null;
+    if (!m) return null;
+    const n = Number(m[1]);
+    return n >= spec.depth ? "l\n  x" : `{import:${spec.prefix}${n + 1}}\nl\n  x`;
+  };
+}
+
 for (const vector of vectors) {
   test(`vector: ${vector.id}`, () => {
     const rng = engine.mulberry32(vector.seed >>> 0);
     const loadText = vector.loadText
       ? (name) => (Object.prototype.hasOwnProperty.call(vector.loadText, name) ? vector.loadText[name] : null)
-      : undefined;
+      : vector.loadTextChain
+        ? chainLoadText(vector.loadTextChain)
+        : undefined;
     const run = () => engine.generate({ lhs: vector.lhs, rhs: vector.rhs }, { rng, loadText });
     if (vector.expect.type === "ok") {
       assert.strictEqual(run(), vector.expect.output);
@@ -39,11 +53,17 @@ for (const vector of vectors) {
             `message ${JSON.stringify(err.message)} must contain ${JSON.stringify(vector.expect.messageContains)}`,
           );
         }
+        if (vector.expect.fields) {
+          for (const [key, value] of Object.entries(vector.expect.fields)) {
+            assert.deepEqual(err[key], value, `error field ${key}: expected ${JSON.stringify(value)}, got ${JSON.stringify(err[key])}`);
+          }
+        }
         return true;
       });
     }
   });
 }
+
 
 test("engine module exposes the contract surface", () => {
   for (const name of ["parseLists", "generate", "mulberry32"]) {
@@ -72,5 +92,29 @@ test("generate requires a host-injected rng", () => {
   assert.throws(
     () => engine.generate({ lhs: "a\n  x", rhs: "[a]" }, {}),
     (err) => err instanceof engine.LoadError,
+  );
+});
+
+test("deep-nesting error messages stay bounded (no unbounded echo)", () => {
+  const rhs = `[${"(".repeat(500)}1${")".repeat(500)}]`;
+  assert.throws(
+    () => engine.generate({ lhs: "x\n  y", rhs }, { rng: engine.mulberry32(1) }),
+    (err) => {
+      assert.ok(err instanceof engine.ParseError, `expected ParseError, got ${err && err.constructor.name}`);
+      assert.ok(err.message.length < 200, `error message length ${err.message.length} must stay bounded`);
+      return true;
+    },
+  );
+});
+
+test("deep non-circular import chain raises a typed error, never RangeError", () => {
+  const loadText = chainLoadText({ prefix: "i", depth: 5000 });
+  assert.throws(
+    () => engine.generate({ lhs: "{import:i1}", rhs: "[i1.l]" }, { rng: engine.mulberry32(1), loadText }),
+    (err) => {
+      assert.ok(err instanceof engine.LoadError, `expected LoadError, got ${err && err.constructor.name}`);
+      assert.ok(!(err instanceof RangeError), "RangeError must never escape generate()");
+      return true;
+    },
   );
 });

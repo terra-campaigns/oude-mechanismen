@@ -4,11 +4,18 @@
 // no eval anywhere. Hosts inject the RNG (see mulberry32) via generate()
 // options and may inject a loadText function for {import:...} resolution.
 // The parser fails closed: any construct outside the supported subset raises
-// a typed ParseError naming the construct, file, list, and line.
+// a typed ParseError naming the construct, file, list, and line. The input is
+// a generator pair: lhs (the left-hand side, i.e. the list definitions) and
+// rhs (the right-hand side, i.e. the output template).
 
 export class ParseError extends Error {
   constructor(message, details = {}) {
-    super(message);
+    // Error text is echoed to vault pages, so cap the message length: the
+    // 1 MB output budget must not be bypassable through error text.
+    const capped = typeof message === "string" && message.length > 4096
+      ? `${message.slice(0, 4096)}… (${message.length} chars total)`
+      : message;
+    super(capped);
     this.name = "ParseError";
     this.file = details.file ?? null;
     this.list = details.list ?? null;
@@ -46,9 +53,10 @@ export class RenderBudgetExceeded extends Error {
 }
 
 export class LoadError extends Error {
-  constructor(message) {
+  constructor(message, details = {}) {
     super(message);
     this.name = "LoadError";
+    this.file = details.file ?? null;
   }
 }
 
@@ -57,6 +65,7 @@ const MAX_EXPANSIONS = 10000;
 const MAX_OUTPUT_CHARS = 1048576; // 1 MiB of rendered text
 const MAX_EXPR_DEPTH = 128; // recursive-descent expression nesting limit
 const MAX_TEXT_DEPTH = 256; // template ({a|…} / attribute) nesting limit
+const MAX_IMPORT_DEPTH = 64; // {import:...} chain length limit
 const MAX_WEIGHT = 1e6;
 const HEADER_RE = /^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/;
 const IMPORT_RE = /^\{import:([^}]+)\}$/;
@@ -77,13 +86,13 @@ export function mulberry32(seed) {
   };
 }
 
-// Parses LHS text into { file, lists, imports }. Items are indented by
+// Parses the left-hand side (LHS) list-definition text into { file, lists, imports }. Items are indented by
 // exactly two spaces (tabs are rejected); deeper lines are sub-list
 // attributes ("attr = value") of the preceding item; a trailing ^n sets the
 // item weight (default 1, ^0 allowed, all-zero lists fall back to uniform).
 export function parseLists(lhsText, file = "lhs") {
   if (typeof lhsText !== "string") {
-    throw new ParseError("parseLists() expects the LHS text as a string", { file });
+    throw new ParseError("parseLists() expects the list-definition (LHS) text as a string", { file });
   }
   const lists = new Map();
   const imports = [];
@@ -271,6 +280,22 @@ function currentList(ctx) {
   return ctx.path.length > 0 ? ctx.path[ctx.path.length - 1] : null;
 }
 
+// Truncates an echoed source snippet so error messages stay bounded.
+function snippet(s, max = 80) {
+  return s.length > max ? `${s.slice(0, max)}… (${s.length} chars total)` : s;
+}
+
+// Builds a render-phase ParseError carrying file/list/line from the context
+// (line = the line of the list item currently being expanded, when known).
+function renderError(ctx, message, construct) {
+  return new ParseError(message, {
+    construct,
+    file: ctx.file ?? null,
+    list: currentList(ctx),
+    line: ctx.lines && ctx.lines.length > 0 ? ctx.lines[ctx.lines.length - 1] : null,
+  });
+}
+
 // Single left-to-right pass over template text; inserted text (list items,
 // alternation branches) is re-evaluated recursively. The output budget is
 // checked per appended chunk.
@@ -278,9 +303,7 @@ function evalText(text, ctx) {
   ctx.textDepth += 1;
   if (ctx.textDepth > MAX_TEXT_DEPTH) {
     ctx.textDepth -= 1;
-    throw new ParseError(`template nesting deeper than ${MAX_TEXT_DEPTH} levels`, {
-      construct: "template nesting", file: ctx.file ?? null, list: currentList(ctx),
-    });
+    throw renderError(ctx, `template nesting deeper than ${MAX_TEXT_DEPTH} levels`, "template nesting");
   }
   try {
     return evalTextBody(text, ctx);
@@ -305,9 +328,7 @@ function evalTextBody(text, ctx) {
       const close = ch === "{" ? "}" : "]";
       const end = findMatching(text, i, ch, close);
       if (end < 0) {
-        throw new ParseError(`unbalanced "${ch}" in text`, {
-          construct: ch === "{" ? "brace expression" : "bracket expression", list: currentList(ctx),
-        });
+        throw renderError(ctx, `unbalanced "${ch}" in text`, ch === "{" ? "brace expression" : "bracket expression");
       }
       const inner = text.slice(i + 1, end);
       if (ch === "{") append(evalBraces(inner, ctx));
@@ -331,9 +352,7 @@ function evalBraces(inner, ctx) {
     const lo = Number(dice[1]);
     const hi = Number(dice[2]);
     if (lo > hi) {
-      throw new ParseError(`reversed dice range {${inner.trim()}}: ${lo} is greater than ${hi}`, {
-        construct: "dice range", list: currentList(ctx),
-      });
+      throw renderError(ctx, `reversed dice range {${snippet(inner.trim())}}: ${lo} is greater than ${hi}`, "dice range");
     }
     return String(lo + Math.floor(ctx.rng() * (hi - lo + 1)));
   }
@@ -342,9 +361,7 @@ function evalBraces(inner, ctx) {
     countExpansion(ctx);
     return evalText(parts[Math.floor(ctx.rng() * parts.length)], ctx);
   }
-  throw new ParseError(`unrecognised construct {${inner.trim()}}`, {
-    construct: "brace expression", list: currentList(ctx),
-  });
+  throw renderError(ctx, `unrecognised construct {${snippet(inner.trim())}}`, "brace expression");
 }
 
 // [ ... ] — comma sequences are evaluated in order and the last value wins;
@@ -373,11 +390,13 @@ function materialise(v, ctx) {
 
 function expandItem(list, item, ctx) {
   ctx.path.push(list.name);
+  ctx.lines.push(item.line);
   try {
     const text = evalText(item.text, ctx);
-    return { kind: "item", text, attrs: item.attrs, list: list.name };
+    return { kind: "item", text, attrs: item.attrs, list: list.name, line: item.line };
   } finally {
     ctx.path.pop();
+    ctx.lines.pop();
   }
 }
 
@@ -407,9 +426,7 @@ function selectUnique(name, n, ctx) {
   if (!list) throw new UndefinedReference(`undefined reference [${name}]`);
   const size = list.items.length;
   if (!Number.isInteger(n) || n <= 0 || n > size) {
-    throw new ParseError(`.selectUnique(n) on [${name}] requires an integer 1 <= n <= ${size}, got ${String(n)}`, {
-      construct: "selectUnique", list: name,
-    });
+    throw renderError(ctx, `.selectUnique(n) on [${name}] requires an integer 1 <= n <= ${size}, got ${String(n)}`, "selectUnique");
   }
   const order = list.items.map((_, i) => i);
   const picked = [];
@@ -440,15 +457,15 @@ function attributeAccess(v, name, ctx) {
     countExpansion(ctx);
     guardPath(attrPath, ctx);
     ctx.path.push(attrPath);
+    ctx.lines.push(val.line ?? null);
     try {
       return evalText(val.attrs.get(name), ctx);
     } finally {
       ctx.path.pop();
+      ctx.lines.pop();
     }
   }
-  throw new ParseError(`.${name} attribute access requires an assigned list item`, {
-    construct: "attribute access", list: currentList(ctx),
-  });
+  throw renderError(ctx, `.${name} attribute access requires an assigned list item`, "attribute access");
 }
 
 function toNumber(v, ctx) {
@@ -457,12 +474,12 @@ function toNumber(v, ctx) {
   if (typeof val === "string") {
     const num = Number(val);
     if (val.trim() === "" || Number.isNaN(num)) {
-      throw new ParseError(`cannot use ${JSON.stringify(val)} as a number`, { construct: "arithmetic" });
+      throw renderError(ctx, `cannot use ${snippet(JSON.stringify(val))} as a number`, "arithmetic");
     }
     return num;
   }
   if (val && val.kind === "item") return toNumber(val.text, ctx);
-  throw new ParseError("arithmetic operand is not numeric", { construct: "arithmetic" });
+  throw renderError(ctx, "arithmetic operand is not numeric", "arithmetic");
 }
 
 // Hand-rolled arithmetic — never eval; division by zero is a typed error.
@@ -472,7 +489,7 @@ function arith(left, op, right, ctx) {
   if (op === "+") return a + b;
   if (op === "-") return a - b;
   if (op === "*") return a * b;
-  if (b === 0) throw new ParseError("division by zero", { construct: "arithmetic", list: currentList(ctx) });
+  if (b === 0) throw renderError(ctx, "division by zero", "arithmetic");
   return a / b;
 }
 
@@ -483,7 +500,7 @@ function renderValue(v, ctx) {
   if (typeof val === "string") return val;
   if (Array.isArray(val)) return val.map((x) => renderValue(x, ctx)).join(", ");
   if (val.kind === "item") return val.text;
-  throw new ParseError("value cannot be rendered", { construct: "value" });
+  throw renderError(ctx, "value cannot be rendered", "value");
 }
 
 // Recursive-descent parser for bracket expressions: + - * / with the usual
@@ -506,18 +523,14 @@ class ExprParser {
   }
 
   fail(message, construct = "expression") {
-    throw new ParseError(`${message} in [${this.src.trim()}]`, {
-      construct, list: currentList(this.ctx),
-    });
+    throw renderError(this.ctx, `${message} in [${snippet(this.src.trim())}]`, construct);
   }
 
   parseExpr() {
     this.depth += 1;
     if (this.depth > MAX_EXPR_DEPTH) {
       this.depth -= 1;
-      throw new ParseError(`expression nesting deeper than ${MAX_EXPR_DEPTH} levels in [${this.src.trim()}]`, {
-        construct: "expression nesting", file: this.ctx.file ?? null, list: currentList(this.ctx),
-      });
+      throw renderError(this.ctx, `expression nesting deeper than ${MAX_EXPR_DEPTH} levels in [${snippet(this.src.trim())}]`, "expression nesting");
     }
     try {
       return this.parseAddSub();
@@ -703,6 +716,11 @@ function evalExpr(src, ctx) {
 // ("file.listname"); traversal specs are rejected and import cycles raise
 // CircularImport.
 function resolveImports(node, ctx, loadText, path) {
+  if (path.length > MAX_IMPORT_DEPTH) {
+    throw new LoadError(`import chain deeper than ${MAX_IMPORT_DEPTH} levels (reached ${path[path.length - 1]})`, {
+      file: path[path.length - 1] ?? null,
+    });
+  }
   for (const imp of node.imports) {
     if (!isSafeImportSpec(imp.file)) {
       throw new LoadError(`unsafe import {import:${imp.file}}: traversal, absolute, and hidden paths are rejected`);
@@ -739,7 +757,7 @@ function resolveImports(node, ctx, loadText, path) {
 
 export function generate(input, options = {}) {
   if (!input || typeof input !== "object") {
-    throw new ParseError("generate() expects an object with lhs and rhs");
+    throw new ParseError("generate() expects an object with lhs (list definitions) and rhs (output template)");
   }
   const { lhs, rhs } = input;
   const rng = options.rng;
@@ -748,7 +766,7 @@ export function generate(input, options = {}) {
   }
   const parsed = typeof lhs === "string" ? parseLists(lhs, options.file || "lhs") : lhs;
   if (!parsed || !(parsed.lists instanceof Map)) {
-    throw new ParseError("generate() lhs must be LHS text or parseLists() output");
+    throw new ParseError("generate() expects lhs as list-definition text or parseLists() output");
   }
   const rhsText = typeof rhs === "string" ? rhs : "";
   const ctx = {
@@ -757,17 +775,19 @@ export function generate(input, options = {}) {
     lists: new Map(parsed.lists),
     vars: new Map(), // per-render scope, reset on every generate() call
     path: [], // reference path stack for cycle detection
+    lines: [], // line of the item being expanded, parallel to path
     expansions: 0,
     textDepth: 0,
   };
-  resolveImports(parsed, ctx, options.loadText, [parsed.file || "lhs"]);
   // Every failure must stay typed: convert a stack overflow from pathologically
-  // deep nesting into a ParseError instead of leaking a RangeError to hosts.
+  // deep nesting (templates, expressions, or {import:...} chains) into a
+  // ParseError instead of leaking a RangeError to hosts.
   try {
+    resolveImports(parsed, ctx, options.loadText, [parsed.file || "lhs"]);
     return evalText(rhsText, ctx);
   } catch (err) {
     if (err instanceof RangeError) {
-      throw new ParseError(`template or expression nesting exceeded the supported depth: ${err.message}`, {
+      throw new ParseError("template, expression, or import nesting exceeded the supported depth", {
         construct: "nesting", file: ctx.file, list: currentList(ctx),
       });
     }

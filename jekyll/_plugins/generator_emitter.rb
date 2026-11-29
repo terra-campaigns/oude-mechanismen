@@ -19,6 +19,8 @@ module OudeMechanismen
     NAME_PATTERN = /\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\z/
     IMPORT_PATTERN = /\A\{import:([^}]+)\}\z/
     SAFE_IMPORT_PATTERN = /\A[A-Za-z0-9][A-Za-z0-9_.\-\/]*\z/
+    HEADER_PATTERN = /\A[A-Za-z0-9_][A-Za-z0-9_.\-]*\z/
+    MAX_IMPORT_DEPTH = 64
 
     module_function
 
@@ -164,17 +166,22 @@ module OudeMechanismen
       raise "cannot resolve {import:#{spec}} under #{GENERATORS_DIR}"
     end
 
-    # Parses LHS text into blocks: list headers at column 0 with their
-    # indented body lines, plus {import:...} directives. Import directives
-    # are recognised at column 0 only, matching the JS engine's parser.
+    # Parses LHS list-definition text into blocks, failing closed like the JS
+    # engine's parser: tabs are rejected, indented lines must follow a list
+    # header, and headers must match the engine's header pattern.
     def parse_blocks(text)
       blocks = []
       current = nil
       text.each_line do |line|
         next if line.strip.empty?
 
+        if line.include?("\t")
+          raise "tab indentation is not allowed in generator list definitions"
+        end
         if line.start_with?(" ")
-          current[:lines] << line if current
+          raise "indented line before any list header" unless current
+
+          current[:lines] << line
           next
         end
         import = line.chomp.match(IMPORT_PATTERN)
@@ -182,7 +189,10 @@ module OudeMechanismen
           blocks << { import: import[1].strip }
           current = nil
         else
-          current = { header: line.chomp, lines: [] }
+          header = line.chomp
+          raise "unrecognised list header #{header.inspect}" unless HEADER_PATTERN.match?(header)
+
+          current = { header: header, lines: [] }
           blocks << current
         end
       end
@@ -194,6 +204,11 @@ module OudeMechanismen
     # prefix ("spec.listname", "/" becomes "_"); lists pulled in by a nested
     # import keep their own importer's prefix.
     def resolve_blocks(blocks, source, seen, namespace)
+      # Depth cap: a pathologically deep {import:...} chain raises a normal
+      # StandardError (caught and logged per generator) instead of a
+      # SystemStackError that would crash the build untyped.
+      raise "import chain deeper than #{MAX_IMPORT_DEPTH} levels (reached #{seen.last})" if seen.length > MAX_IMPORT_DEPTH
+
       resolved = []
       blocks.each do |block|
         if block[:import]

@@ -308,7 +308,10 @@
       "expect": {
         "type": "error",
         "class": "ParseError",
-        "messageContains": "reversed"
+        "messageContains": "reversed",
+        "fields": {
+          "file": "lhs"
+        }
       }
     },
     {
@@ -395,6 +398,38 @@
         "type": "error",
         "class": "ParseError",
         "messageContains": "unexpected character"
+      }
+    },
+    {
+      "id": "err-deep-import-chain",
+      "lhs": "{import:i1}",
+      "rhs": "[i1.l]",
+      "seed": 1,
+      "loadTextChain": {
+        "prefix": "i",
+        "depth": 5000
+      },
+      "expect": {
+        "type": "error",
+        "class": "LoadError",
+        "messageContains": "import chain deeper than"
+      }
+    },
+    {
+      "id": "err-render-error-location",
+      "lhs": "a\n  x{y\n",
+      "rhs": "[a]",
+      "seed": 1,
+      "loadText": null,
+      "expect": {
+        "type": "error",
+        "class": "ParseError",
+        "messageContains": "unbalanced",
+        "fields": {
+          "file": "lhs",
+          "list": "a",
+          "line": 2
+        }
       }
     }
   ]

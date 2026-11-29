@@ -51,9 +51,9 @@ ruby tests/test_dynamic_gem.rb                   # JekyllHeadlessTest: gem build
 
 ## Local generators (perchance-style, design 008)
 
-The gem also ships a dependency-free, client-side generator engine (`js/oude-generator.mjs`, emitted to `/assets/oude/oude-generator.js` at build time) and the `jekyll/_includes/generator.html` Liquid include. Generator definitions stay in the vault, keeping the engine setting-agnostic.
+The gem also ships a dependency-free, client-side generator engine for [perchance.org](https://perchance.org)-style text generators (`js/oude-generator.mjs`, emitted to `/assets/oude/oude-generator.js` at build time) and the `jekyll/_includes/generator.html` Liquid include. Generator definitions stay in the vault, keeping the engine setting-agnostic.
 
-To opt a page in, create a definition pair under the allowlisted `systems/generators/` directory — `<name>_lhs.md` holding the list definitions (the LHS) and `<name>_rhs.md` holding the output template (the RHS) — then include the generator on any page:
+To opt a page in, create a definition pair under `systems/generators/` — `<name>_lhs.md` holding the list definitions (the LHS) and `<name>_rhs.md` holding the output template (the RHS) — then include the generator on any page:
 
 ```liquid
 {% include generator.html name="<name>" %}
@@ -74,7 +74,7 @@ and `systems/generators/greeting_rhs.md`:
 ```
 
 
-The build resolves `{import:...}` lines in the LHS at build time and emits exactly one JSON document per generator at `/assets/oude/generators/<name>.json`. The page renders the result in a monospace block on load, with a re-roll button, and honours a `#seed=<n>` URL hash for reproducible output. Only regular files under `systems/generators/` are ever emitted: hidden and underscore-prefixed segments are skipped, and symlinks — including a symlinked `systems/generators` root — are rejected with realpath containment, so `_gm-materials/` (the vault's private Tier 2/3 GM-only materials — see [AGENTS.md](../AGENTS.md)) can never be published this way. See [design 008](designs/008_local_generator_engine.md) for the supported syntax subset and the typed errors vault authors may hit.
+The build resolves `{import:other}` lines in the LHS — which pull another generator's lists in under a `other.` namespace prefix — at build time, and emits exactly one JSON document per generator at `/assets/oude/generators/<name>.json`. The page renders the result in a monospace block on load, with a re-roll button, and honours a `#seed=<n>` URL hash for reproducible output. Only regular files inside `systems/generators/` are ever emitted: hidden and underscore-prefixed folders are skipped, and symlinks — including a symlinked `systems/generators` folder itself — are rejected because each file's resolved real path must stay inside that directory, so `_gm-materials/` (the vault's private Tier 2/3 GM-only materials — see [AGENTS.md](../AGENTS.md)) can never be published this way. See [design 008](designs/008_local_generator_engine.md) for the supported syntax subset and the typed errors vault authors may hit.
 
 ## Engine branches: `main` vs `develop`
 
