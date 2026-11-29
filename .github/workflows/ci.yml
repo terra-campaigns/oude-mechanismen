@@ -39,11 +39,11 @@ jobs:
 
       - name: Guard against DOM injection sinks in the engine and includes
         run: |
-          PATTERN='innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function\(|document\.write|srcdoc'
+          PATTERN='innerHTML|outerHTML|insertAdjacentHTML|(^|[^A-Za-z0-9_$])eval\(|new Function\(|document\.write|srcdoc'
           test -d js/ || { echo "ERROR: js/ directory is missing" >&2; exit 1; }
           test -d jekyll/_includes/ || { echo "ERROR: jekyll/_includes/ directory is missing" >&2; exit 1; }
-          out=$(grep -rnE "$PATTERN" js/ jekyll/_includes/ 2>&1)
-          rc=$?
+          rc=0
+          out=$(grep -rnE "$PATTERN" js/ jekyll/_includes/ 2>&1) || rc=$?
           if [ "$rc" -eq 0 ]; then
             printf '%s\n' "$out" >&2
             echo "ERROR: forbidden DOM sink found in js/ or jekyll/_includes/" >&2

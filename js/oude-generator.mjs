@@ -55,6 +55,8 @@ export class LoadError extends Error {
 const MAX_DEPTH = 64;
 const MAX_EXPANSIONS = 10000;
 const MAX_OUTPUT_CHARS = 1048576; // 1 MiB of rendered text
+const MAX_EXPR_DEPTH = 128; // recursive-descent expression nesting limit
+const MAX_TEXT_DEPTH = 256; // template ({a|…} / attribute) nesting limit
 const MAX_WEIGHT = 1e6;
 const HEADER_RE = /^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/;
 const IMPORT_RE = /^\{import:([^}]+)\}$/;
@@ -273,6 +275,21 @@ function currentList(ctx) {
 // alternation branches) is re-evaluated recursively. The output budget is
 // checked per appended chunk.
 function evalText(text, ctx) {
+  ctx.textDepth += 1;
+  if (ctx.textDepth > MAX_TEXT_DEPTH) {
+    ctx.textDepth -= 1;
+    throw new ParseError(`template nesting deeper than ${MAX_TEXT_DEPTH} levels`, {
+      construct: "template nesting", file: ctx.file ?? null, list: currentList(ctx),
+    });
+  }
+  try {
+    return evalTextBody(text, ctx);
+  } finally {
+    ctx.textDepth -= 1;
+  }
+}
+
+function evalTextBody(text, ctx) {
   let out = "";
   let i = 0;
   const n = text.length;
@@ -477,6 +494,7 @@ class ExprParser {
     this.src = src;
     this.ctx = ctx;
     this.pos = 0;
+    this.depth = 0;
   }
 
   skipWs() {
@@ -494,7 +512,18 @@ class ExprParser {
   }
 
   parseExpr() {
-    return this.parseAddSub();
+    this.depth += 1;
+    if (this.depth > MAX_EXPR_DEPTH) {
+      this.depth -= 1;
+      throw new ParseError(`expression nesting deeper than ${MAX_EXPR_DEPTH} levels in [${this.src.trim()}]`, {
+        construct: "expression nesting", file: this.ctx.file ?? null, list: currentList(this.ctx),
+      });
+    }
+    try {
+      return this.parseAddSub();
+    } finally {
+      this.depth -= 1;
+    }
   }
 
   parseAddSub() {
@@ -724,11 +753,24 @@ export function generate(input, options = {}) {
   const rhsText = typeof rhs === "string" ? rhs : "";
   const ctx = {
     rng,
+    file: parsed.file || options.file || "lhs",
     lists: new Map(parsed.lists),
     vars: new Map(), // per-render scope, reset on every generate() call
     path: [], // reference path stack for cycle detection
     expansions: 0,
+    textDepth: 0,
   };
   resolveImports(parsed, ctx, options.loadText, [parsed.file || "lhs"]);
-  return evalText(rhsText, ctx);
+  // Every failure must stay typed: convert a stack overflow from pathologically
+  // deep nesting into a ParseError instead of leaking a RangeError to hosts.
+  try {
+    return evalText(rhsText, ctx);
+  } catch (err) {
+    if (err instanceof RangeError) {
+      throw new ParseError(`template or expression nesting exceeded the supported depth: ${err.message}`, {
+        construct: "nesting", file: ctx.file, list: currentList(ctx),
+      });
+    }
+    throw err;
+  }
 }

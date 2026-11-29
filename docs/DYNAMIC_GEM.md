@@ -59,7 +59,22 @@ To opt a page in, create a definition pair under the allowlisted `systems/genera
 {% include generator.html name="<name>" %}
 ```
 
-The build resolves `{import:...}` lines in the LHS at build time and emits exactly one JSON document per generator at `/assets/oude/generators/<name>.json`. The page renders the result in a monospace block on load, with a re-roll button, and honours a `#seed=<n>` URL hash for reproducible output. Only regular files under `systems/generators/` are ever emitted: hidden and underscore-prefixed segments are skipped, and symlinks — including a symlinked `systems/generators` root — are rejected with realpath containment, so `_gm-materials/` content can never be published this way. See [design 008](designs/008_local_generator_engine.md) for the supported syntax subset and the typed errors vault authors may hit.
+A minimal pair — `systems/generators/greeting_lhs.md`:
+
+```text
+greeting
+  hello
+  hi ^2
+```
+
+and `systems/generators/greeting_rhs.md`:
+
+```text
+[ greeting ]!
+```
+
+
+The build resolves `{import:...}` lines in the LHS at build time and emits exactly one JSON document per generator at `/assets/oude/generators/<name>.json`. The page renders the result in a monospace block on load, with a re-roll button, and honours a `#seed=<n>` URL hash for reproducible output. Only regular files under `systems/generators/` are ever emitted: hidden and underscore-prefixed segments are skipped, and symlinks — including a symlinked `systems/generators` root — are rejected with realpath containment, so `_gm-materials/` (the vault's private Tier 2/3 GM-only materials — see [AGENTS.md](../AGENTS.md)) can never be published this way. See [design 008](designs/008_local_generator_engine.md) for the supported syntax subset and the typed errors vault authors may hit.
 
 ## Engine branches: `main` vs `develop`
 

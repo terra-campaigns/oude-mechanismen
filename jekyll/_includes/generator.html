@@ -81,12 +81,14 @@
     const rng = engine.mulberry32(seed);
     const render = () => {
       try {
-        const result = engine.generate({ lhs: data.lhs, rhs: data.rhs }, { rng });
+        const result = engine.generate({ lhs: data.lhs, rhs: data.rhs }, { rng, file: `${generatorName}_lhs.md` });
         output.textContent = `${toPlainText(result)}\nseed: ${seed}`;
       } catch (err) {
-        const where = err && err.file
-          ? ` at ${err.file}${err.list ? ` list ${err.list}` : ""}${err.line != null ? ` line ${err.line}` : ""}`
-          : "";
+        const loc = [];
+        if (err && err.file) loc.push(String(err.file));
+        if (err && err.list) loc.push(`list ${err.list}`);
+        if (err && err.line != null) loc.push(`line ${err.line}`);
+        const where = loc.length > 0 ? ` at ${loc.join(" ")}` : "";
         output.textContent = `${err && err.name ? err.name : "Error"}: ${err && err.message ? err.message : err}${where}`;
       }
     };
