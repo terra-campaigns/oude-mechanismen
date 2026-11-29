@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Local perchance-style generator engine — Design 008 (`#134`)**: new dependency-free ES module `js/oude-generator.mjs` (`parseLists`, `generate({lhs, rhs}, {rng, loadText})`, typed errors `ParseError`/`UndefinedReference`/`CircularImport`/`CycleError`/`RenderBudgetExceeded`/`LoadError`, fail-closed perchance subset with Walker-alias weighted draws, seeded `mulberry32`, depth limit 64, and incremental 10k-expansion/1 MB budgets); new safe Jekyll generator `jekyll/_plugins/generator_emitter.rb` shipping `/assets/oude/*.js` and per-generator JSON built from the allowlisted `systems/generators/**` only (hidden/underscore segments skipped, symlinks rejected with `File.realpath` containment, `{import:...}` resolved at build time via `JSON.generate`); new `jekyll/_includes/generator.html` Liquid include rendering generators in-page with a re-roll button, `textContent`-only output after the `<br>`/formatting-tag pre-pass, and `#seed=` support; `node --test` vector suite plus a CI grep guarding `js/` and `jekyll/_includes/` against DOM injection sinks.
+
 ## [0.10.0] - 2026-11-27
 
 ### Added

@@ -29,6 +29,22 @@ jobs:
         run: |
           python3 -c "import ast, glob; [ast.parse(open(f, 'rb').read(), f) for f in glob.glob('scripts/*.py') + glob.glob('src/oude_mechanismen/*.py') + glob.glob('tests/*.py')]"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run generator engine vector tests (design 008)
+        run: node --test tests/generator_engine.test.mjs
+
+      - name: Guard against DOM injection sinks in the engine and includes
+        run: |
+          if grep -rnE 'innerHTML|outerHTML|insertAdjacentHTML' js/ jekyll/_includes/; then
+            echo "ERROR: forbidden DOM sink (innerHTML/outerHTML/insertAdjacentHTML) found in js/ or jekyll/_includes/" >&2
+            exit 1
+          fi
+          echo "OK: no DOM injection sinks in js/ or jekyll/_includes/"
+
       - name: Install Astral uv
         uses: astral-sh/setup-uv@v5
 

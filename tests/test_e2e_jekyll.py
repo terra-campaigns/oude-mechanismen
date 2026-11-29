@@ -45,6 +45,7 @@ def _write_fixture_vault(vault: Path) -> None:
                 'title: "Fixture Vault"',
                 "plugins:",
                 "  - oude-mechanismen",
+                "exclude:",
                 '  - ".agents"',
                 '  - "_gm-materials"',
                 '  - "Gemfile"',
