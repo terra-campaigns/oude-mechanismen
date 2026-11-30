@@ -42,8 +42,14 @@
   const engineUrl = `${generatorBase}/assets/oude/oude-generator.js`;
   const dataUrl = `${generatorBase}/assets/oude/generators/${encodeURIComponent(generatorName)}.json`;
 
+  // Caps echoed text (80 chars + total-length suffix) before any write.
+  function capText(value, max = 80) {
+    const s = String(value);
+    return s.length > max ? `${s.slice(0, max)}… (${s.length} chars total)` : s;
+  }
+
   function showFallback(message) {
-    output.textContent = message;
+    output.textContent = capText(message, 4096);
   }
 
   // Pre-pass owned by this module script: <br> becomes a newline and the
@@ -85,13 +91,13 @@
         output.textContent = `${toPlainText(result)}\nseed: ${seed}`;
       } catch (err) {
         const loc = [];
-        if (err && err.file) loc.push(String(err.file));
-        if (err && err.list) loc.push(`list ${err.list}`);
+        if (err && err.file) loc.push(capText(err.file));
+        if (err && err.list) loc.push(`list ${capText(err.list)}`);
         if (err && err.line != null) loc.push(`line ${err.line}`);
         const where = loc.length > 0 ? ` at ${loc.join(" ")}` : "";
         // Defense in depth: cap echoed error text before the textContent write.
         const rawMessage = err && err.message ? String(err.message) : String(err);
-        const message = rawMessage.length > 4096 ? `${rawMessage.slice(0, 4096)}… (${rawMessage.length} chars total)` : rawMessage;
+        const message = capText(rawMessage, 4096);
         output.textContent = `${err && err.name ? err.name : "Error"}: ${message}${where}`;
       }
     };

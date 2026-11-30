@@ -21,8 +21,16 @@ module OudeMechanismen
     SAFE_IMPORT_PATTERN = /\A[A-Za-z0-9][A-Za-z0-9_.\-\/]*\z/
     HEADER_PATTERN = /\A[A-Za-z0-9_][A-Za-z0-9_.\-]*\z/
     MAX_IMPORT_DEPTH = 64
+    MAX_NAME_CHARS = 200 # list-header length cap, matching the JS engine
 
     module_function
+
+    # Truncates build-log interpolations (log noise only, never shipped assets).
+    def truncate(text, max = 200)
+      text = text.to_s
+      text.length > max ? "#{text[0, max]}… (#{text.length} chars total)" : text
+    end
+
 
     def engine_root
       spec = Gem.loaded_specs["oude-mechanismen"]
@@ -190,7 +198,8 @@ module OudeMechanismen
           current = nil
         else
           header = line.chomp
-          raise "unrecognised list header #{header.inspect}" unless HEADER_PATTERN.match?(header)
+          raise "unrecognised list header #{truncate(header.inspect)}" unless HEADER_PATTERN.match?(header)
+          raise "list header too long: #{header.length} chars (limit #{MAX_NAME_CHARS})" if header.length > MAX_NAME_CHARS
 
           current = { header: header, lines: [] }
           blocks << current
@@ -217,7 +226,7 @@ module OudeMechanismen
 
           target, imported = resolve_import_target(spec, source)
           if seen.include?(target)
-            raise "circular import detected: #{([*seen, target].join(" -> "))}"
+            raise "circular import detected: #{truncate([*seen, target].join(" -> "))}"
           end
 
           resolved.concat(resolve_blocks(parse_blocks(imported), source, seen + [target], spec.tr("/", "_")))

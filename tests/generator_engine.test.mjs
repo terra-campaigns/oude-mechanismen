@@ -64,6 +64,15 @@ for (const vector of vectors) {
             `message length ${err.message.length} exceeds bound ${vector.expect.maxMessageLength}`,
           );
         }
+        if (vector.expect.maxFieldLength) {
+          for (const [field, bound] of Object.entries(vector.expect.maxFieldLength)) {
+            const value = err[field];
+            assert.ok(
+              value == null || String(value).length <= bound,
+              `field ${field} length ${value == null ? "null" : String(value).length} exceeds bound ${bound}`,
+            );
+          }
+        }
         return true;
       });
     }
@@ -137,14 +146,16 @@ test("M9: 3MB identifier in brackets -> UndefinedReference with bounded message"
   );
 });
 
-test("M9: 2MB self-referencing list header -> CycleError with bounded message", () => {
+test("M10: 2MB self-referencing list header -> typed ParseError with bounded message and fields", () => {
   const name = "n".repeat(2_000_000);
   const lhs = `${name}\n  [${name}]`;
   assert.throws(
     () => engine.generate({ lhs, rhs: `[${name}]` }, { rng: engine.mulberry32(1) }),
     (err) => {
-      assert.ok(err instanceof engine.CycleError, `expected CycleError, got ${err && err.constructor.name}`);
-      assert.ok(err.message.length <= 4200, `message length ${err.message.length} must be bounded (raw path join would be ~4MB)`);
+      assert.ok(err instanceof engine.ParseError, `expected ParseError, got ${err && err.constructor.name}`);
+      assert.ok(err.message.includes("list header too long"), `message should name the construct: ${err.message}`);
+      assert.ok(err.message.length <= 4200, `message length ${err.message.length} must be bounded (raw echo would be ~2MB)`);
+      assert.ok(!err.list || err.list.length <= 250, `err.list length ${err.list && err.list.length} must be bounded`);
       return true;
     },
   );
@@ -162,4 +173,27 @@ test("M9: loadText throwing a 2MB message -> LoadError with bounded message", ()
       return true;
     },
   );
+});
+
+test("M10: simulated include page write stays bounded for a 3MB list header", () => {
+  // Mirrors the include's catch block (capText at 80 for fields, 4096 for the message).
+  const capText = (value, max = 80) => {
+    const s = String(value);
+    return s.length > max ? `${s.slice(0, max)}… (${s.length} chars total)` : s;
+  };
+  const name = "h".repeat(3_000_000);
+  let pageWrite = null;
+  try {
+    engine.generate({ lhs: `${name}\n  x`, rhs: "y" }, { rng: engine.mulberry32(1) });
+  } catch (err) {
+    const loc = [];
+    if (err.file) loc.push(capText(err.file));
+    if (err.list) loc.push(`list ${capText(err.list)}`);
+    if (err.line != null) loc.push(`line ${err.line}`);
+    const where = loc.length > 0 ? ` at ${loc.join(" ")}` : "";
+    const rawMessage = err.message ? String(err.message) : String(err);
+    pageWrite = `${err.name}: ${capText(rawMessage, 4096)}${where}`;
+  }
+  assert.ok(pageWrite !== null, "expected a typed error");
+  assert.ok(pageWrite.length <= 4300, `simulated page write ${pageWrite.length} chars must stay bounded (raw write would be ~3MB)`);
 });

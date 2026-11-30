@@ -12,6 +12,7 @@
 // message length: the 1 MB output budget must not be bypassable through
 // error text, whichever class is thrown.
 const MAX_ERROR_MESSAGE_CHARS = 4096;
+const MAX_NAME_CHARS = 200; // list-header / import-spec length cap (fail-closed)
 
 function capMessage(message) {
   return typeof message === "string" && message.length > MAX_ERROR_MESSAGE_CHARS
@@ -19,12 +20,20 @@ function capMessage(message) {
     : message;
 }
 
+// Structured error fields (file/list) are echoed to vault pages too, so cap
+// them as well: the 1 MB output budget must not be bypassable through them.
+function capField(value) {
+  return typeof value === "string" && value.length > MAX_NAME_CHARS
+    ? `${value.slice(0, MAX_NAME_CHARS)}… (${value.length} chars total)`
+    : value;
+}
+
 export class ParseError extends Error {
   constructor(message, details = {}) {
     super(capMessage(message));
     this.name = "ParseError";
-    this.file = details.file ?? null;
-    this.list = details.list ?? null;
+    this.file = capField(details.file ?? null);
+    this.list = capField(details.list ?? null);
     this.line = details.line ?? null;
     this.construct = details.construct ?? null;
   }
@@ -62,7 +71,7 @@ export class LoadError extends Error {
   constructor(message, details = {}) {
     super(capMessage(message));
     this.name = "LoadError";
-    this.file = details.file ?? null;
+    this.file = capField(details.file ?? null);
   }
 }
 
@@ -124,7 +133,12 @@ export function parseLists(lhsText, file = "lhs") {
         continue;
       }
       if (!HEADER_RE.test(text)) {
-        throw new ParseError(`unrecognised list header ${JSON.stringify(text)}`, {
+        throw new ParseError(`unrecognised list header ${snippet(JSON.stringify(text))}`, {
+          file, line: lineNo, construct: "list header",
+        });
+      }
+      if (text.length > MAX_NAME_CHARS) {
+        throw new ParseError(`list header too long: ${text.length} chars (limit ${MAX_NAME_CHARS})`, {
           file, line: lineNo, construct: "list header",
         });
       }

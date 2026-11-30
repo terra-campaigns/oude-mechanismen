@@ -457,6 +457,43 @@
         "messageContains": "unsafe import",
         "maxMessageLength": 4200
       }
+    },
+    {
+      "id": "name-200-accepted",
+      "lhs": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\n  x{y\n",
+      "rhs": "[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn]",
+      "seed": 1,
+      "loadText": null,
+      "expect": {
+        "type": "error",
+        "class": "ParseError",
+        "messageContains": "unbalanced",
+        "fields": {
+          "file": "lhs",
+          "line": 2
+        },
+        "maxFieldLength": {
+          "list": 200,
+          "file": 200
+        }
+      }
+    },
+    {
+      "id": "err-list-header-too-long",
+      "lhs": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\n  x",
+      "rhs": "y",
+      "seed": 1,
+      "loadText": null,
+      "expect": {
+        "type": "error",
+        "class": "ParseError",
+        "messageContains": "list header too long",
+        "maxMessageLength": 4200,
+        "maxFieldLength": {
+          "list": 250,
+          "file": 250
+        }
+      }
     }
   ]
 }

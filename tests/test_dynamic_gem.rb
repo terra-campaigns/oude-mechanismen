@@ -106,6 +106,16 @@ class JekyllHeadlessTest < Minitest::Test
       end
       blocks = ge.parse_blocks("{import:shared}\\nsample\\n  [shared.thing] unit\\n")
       abort "valid LHS rejected" unless blocks.length == 2
+      # list-header length cap matches the JS engine: 200 accepted, 201 rejected
+      n200 = "n" * 200
+      n201 = "n" * 201
+      abort "200-char header rejected" unless ge.parse_blocks("\#{n200}\\n  x\\n").length == 1
+      begin
+        ge.parse_blocks("\#{n201}\\n  x\\n")
+        abort "201-char header accepted"
+      rescue RuntimeError => e
+        abort "wrong header-cap error: \#{e.message}" unless e.message.include?("list header too long")
+      end
       # resolve_blocks caps deep {import:...} chains with a StandardError,
       # never a SystemStackError
       Dir.mktmpdir do |dir|
