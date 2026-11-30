@@ -58,6 +58,12 @@ for (const vector of vectors) {
             assert.deepEqual(err[key], value, `error field ${key}: expected ${JSON.stringify(value)}, got ${JSON.stringify(err[key])}`);
           }
         }
+        if (vector.expect.maxMessageLength) {
+          assert.ok(
+            err.message.length <= vector.expect.maxMessageLength,
+            `message length ${err.message.length} exceeds bound ${vector.expect.maxMessageLength}`,
+          );
+        }
         return true;
       });
     }
@@ -114,6 +120,45 @@ test("deep non-circular import chain raises a typed error, never RangeError", ()
     (err) => {
       assert.ok(err instanceof engine.LoadError, `expected LoadError, got ${err && err.constructor.name}`);
       assert.ok(!(err instanceof RangeError), "RangeError must never escape generate()");
+      return true;
+    },
+  );
+});
+
+test("M9: 3MB identifier in brackets -> UndefinedReference with bounded message", () => {
+  const rhs = `[${"x".repeat(3_000_000)}]`;
+  assert.throws(
+    () => engine.generate({ lhs: "a\n  y", rhs }, { rng: engine.mulberry32(1) }),
+    (err) => {
+      assert.ok(err instanceof engine.UndefinedReference, `expected UndefinedReference, got ${err && err.constructor.name}`);
+      assert.ok(err.message.length <= 4200, `message length ${err.message.length} must be bounded (raw echo would be ~3MB)`);
+      return true;
+    },
+  );
+});
+
+test("M9: 2MB self-referencing list header -> CycleError with bounded message", () => {
+  const name = "n".repeat(2_000_000);
+  const lhs = `${name}\n  [${name}]`;
+  assert.throws(
+    () => engine.generate({ lhs, rhs: `[${name}]` }, { rng: engine.mulberry32(1) }),
+    (err) => {
+      assert.ok(err instanceof engine.CycleError, `expected CycleError, got ${err && err.constructor.name}`);
+      assert.ok(err.message.length <= 4200, `message length ${err.message.length} must be bounded (raw path join would be ~4MB)`);
+      return true;
+    },
+  );
+});
+
+test("M9: loadText throwing a 2MB message -> LoadError with bounded message", () => {
+  const loadText = () => {
+    throw new Error("E".repeat(2_000_000));
+  };
+  assert.throws(
+    () => engine.generate({ lhs: "{import:x}", rhs: "y" }, { rng: engine.mulberry32(1), loadText }),
+    (err) => {
+      assert.ok(err instanceof engine.LoadError, `expected LoadError, got ${err && err.constructor.name}`);
+      assert.ok(err.message.length <= 4200, `message length ${err.message.length} must be bounded (raw host message would be ~2MB)`);
       return true;
     },
   );

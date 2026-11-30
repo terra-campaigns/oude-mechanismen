@@ -89,6 +89,45 @@ class JekyllHeadlessTest < Minitest::Test
     assert_equal VERSION, out.strip
   end
 
+  def test_generator_emitter_guards_are_typed_and_fail_closed
+    out, err, status = Open3.capture3(isolated_env, RbConfig.ruby, "-e", <<~RUBY)
+      require "oude-mechanismen"
+      require "tmpdir"
+      require "fileutils"
+      ge = OudeMechanismen::GeneratorEmitter
+      # parse_blocks fails closed, matching the JS engine's parser
+      ["x\\n\\ty\\n", "  y\\nx\\n  z\\n", "{bad}\\nx\\n  y\\n"].each do |text|
+        begin
+          ge.parse_blocks(text)
+          abort "parse_blocks accepted malformed input: " + text.inspect
+        rescue RuntimeError
+          nil # expected: typed, loud rejection
+        end
+      end
+      blocks = ge.parse_blocks("{import:shared}\\nsample\\n  [shared.thing] unit\\n")
+      abort "valid LHS rejected" unless blocks.length == 2
+      # resolve_blocks caps deep {import:...} chains with a StandardError,
+      # never a SystemStackError
+      Dir.mktmpdir do |dir|
+        src = File.join(dir, "vault")
+        gen = File.join(src, "systems", "generators")
+        FileUtils.mkdir_p(gen)
+        200.times { |i| File.write(File.join(gen, "c\#{i}_lhs.md"), i < 199 ? "{import:c\#{i + 1}}\\nl\\n  x\\n" : "l\\n  x\\n") }
+        top = File.join(gen, "top_lhs.md")
+        File.write(top, "{import:c0}\\nmain\\n  [c0.l]\\n")
+        begin
+          ge.render_blocks(ge.resolve_blocks(ge.parse_blocks(File.read(top)), src, [File.realpath(top)], nil))
+          abort "deep import chain was not capped"
+        rescue RuntimeError => e
+          abort "wrong cap error: \#{e.class}: \#{e.message}" unless e.message.include?("import chain deeper than")
+        end
+      end
+      puts "OK"
+    RUBY
+    assert status.success?, "emitter guard test failed:\n\#{out}\n\#{err}"
+    assert_includes out, "OK"
+  end
+
   def test_headless_build_with_installed_gem
     out, err, status = Open3.capture3(isolated_env, RbConfig.ruby, @jekyll_exe, "build", chdir: @vault)
     assert status.success?, "headless jekyll build with the installed gem failed:\n#{out}\n#{err}"

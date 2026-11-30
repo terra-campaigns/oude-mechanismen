@@ -89,7 +89,10 @@
         if (err && err.list) loc.push(`list ${err.list}`);
         if (err && err.line != null) loc.push(`line ${err.line}`);
         const where = loc.length > 0 ? ` at ${loc.join(" ")}` : "";
-        output.textContent = `${err && err.name ? err.name : "Error"}: ${err && err.message ? err.message : err}${where}`;
+        // Defense in depth: cap echoed error text before the textContent write.
+        const rawMessage = err && err.message ? String(err.message) : String(err);
+        const message = rawMessage.length > 4096 ? `${rawMessage.slice(0, 4096)}… (${rawMessage.length} chars total)` : rawMessage;
+        output.textContent = `${err && err.name ? err.name : "Error"}: ${message}${where}`;
       }
     };
     render();

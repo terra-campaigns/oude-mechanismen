@@ -8,14 +8,20 @@
 // a generator pair: lhs (the left-hand side, i.e. the list definitions) and
 // rhs (the right-hand side, i.e. the output template).
 
+// Error text is echoed to vault pages, so every engine error class caps its
+// message length: the 1 MB output budget must not be bypassable through
+// error text, whichever class is thrown.
+const MAX_ERROR_MESSAGE_CHARS = 4096;
+
+function capMessage(message) {
+  return typeof message === "string" && message.length > MAX_ERROR_MESSAGE_CHARS
+    ? `${message.slice(0, MAX_ERROR_MESSAGE_CHARS)}… (${message.length} chars total)`
+    : message;
+}
+
 export class ParseError extends Error {
   constructor(message, details = {}) {
-    // Error text is echoed to vault pages, so cap the message length: the
-    // 1 MB output budget must not be bypassable through error text.
-    const capped = typeof message === "string" && message.length > 4096
-      ? `${message.slice(0, 4096)}… (${message.length} chars total)`
-      : message;
-    super(capped);
+    super(capMessage(message));
     this.name = "ParseError";
     this.file = details.file ?? null;
     this.list = details.list ?? null;
@@ -26,35 +32,35 @@ export class ParseError extends Error {
 
 export class UndefinedReference extends Error {
   constructor(message) {
-    super(message);
+    super(capMessage(message));
     this.name = "UndefinedReference";
   }
 }
 
 export class CircularImport extends Error {
   constructor(message) {
-    super(message);
+    super(capMessage(message));
     this.name = "CircularImport";
   }
 }
 
 export class CycleError extends Error {
   constructor(message) {
-    super(message);
+    super(capMessage(message));
     this.name = "CycleError";
   }
 }
 
 export class RenderBudgetExceeded extends Error {
   constructor(message) {
-    super(message);
+    super(capMessage(message));
     this.name = "RenderBudgetExceeded";
   }
 }
 
 export class LoadError extends Error {
   constructor(message, details = {}) {
-    super(message);
+    super(capMessage(message));
     this.name = "LoadError";
     this.file = details.file ?? null;
   }
@@ -123,7 +129,7 @@ export function parseLists(lhsText, file = "lhs") {
         });
       }
       if (lists.has(text)) {
-        throw new ParseError(`duplicate list ${JSON.stringify(text)}`, {
+        throw new ParseError(`duplicate list ${snippet(JSON.stringify(text))}`, {
           file, list: text, line: lineNo, construct: "list header",
         });
       }
@@ -402,10 +408,10 @@ function expandItem(list, item, ctx) {
 
 function guardPath(name, ctx) {
   if (ctx.path.includes(name)) {
-    throw new CycleError(`reference cycle detected: ${[...ctx.path, name].join(" -> ")}`);
+    throw new CycleError(`reference cycle detected: ${snippet([...ctx.path, name].join(" -> "))}`);
   }
   if (ctx.path.length >= MAX_DEPTH) {
-    throw new CycleError(`reference depth limit of ${MAX_DEPTH} exceeded at [${name}]`);
+    throw new CycleError(`reference depth limit of ${MAX_DEPTH} exceeded at [${snippet(name)}]`);
   }
 }
 
@@ -413,7 +419,7 @@ function expandList(name, ctx) {
   guardPath(name, ctx);
   countExpansion(ctx);
   const list = ctx.lists.get(name);
-  if (!list) throw new UndefinedReference(`undefined reference [${name}]`);
+  if (!list) throw new UndefinedReference(`undefined reference [${snippet(name)}]`);
   if (!list.alias) list.alias = buildAlias(list.items.map((it) => it.weight));
   const item = list.items[drawIndex(list.alias, ctx.rng)];
   return expandItem(list, item, ctx);
@@ -423,7 +429,7 @@ function expandList(name, ctx) {
 function selectUnique(name, n, ctx) {
   guardPath(name, ctx);
   const list = ctx.lists.get(name);
-  if (!list) throw new UndefinedReference(`undefined reference [${name}]`);
+  if (!list) throw new UndefinedReference(`undefined reference [${snippet(name)}]`);
   const size = list.items.length;
   if (!Number.isInteger(n) || n <= 0 || n > size) {
     throw renderError(ctx, `.selectUnique(n) on [${name}] requires an integer 1 <= n <= ${size}, got ${String(n)}`, "selectUnique");
@@ -448,7 +454,7 @@ function attributeAccess(v, name, ctx) {
   const val = materialise(v, ctx);
   if (val && val.kind === "item") {
     if (!val.attrs.has(name)) {
-      throw new UndefinedReference(`attribute .${name} is not defined on the item drawn from [${val.list}]`);
+      throw new UndefinedReference(`attribute .${snippet(name)} is not defined on the item drawn from [${snippet(val.list)}]`);
     }
     // Attribute values are re-evaluated on access; count the expansion and
     // guard the path so a self-referencing attribute raises a typed error
@@ -662,7 +668,7 @@ class ExprParser {
         return v;
       }
       if (this.ctx.vars.has(dotted)) return this.ctx.vars.get(dotted);
-      throw new UndefinedReference(`undefined reference [${dotted}]`);
+      throw new UndefinedReference(`undefined reference [${snippet(dotted)}]`);
     }
     this.fail(`unexpected character ${JSON.stringify(c)}`);
   }
@@ -707,7 +713,7 @@ function evalExpr(src, ctx) {
   const value = parser.parseExpr();
   parser.skipWs();
   if (parser.pos < parser.src.length) {
-    parser.fail(`unexpected trailing input ${JSON.stringify(parser.src.slice(parser.pos))}`);
+    parser.fail(`unexpected trailing input ${snippet(JSON.stringify(parser.src.slice(parser.pos)))}`);
   }
   return value;
 }
@@ -717,35 +723,35 @@ function evalExpr(src, ctx) {
 // CircularImport.
 function resolveImports(node, ctx, loadText, path) {
   if (path.length > MAX_IMPORT_DEPTH) {
-    throw new LoadError(`import chain deeper than ${MAX_IMPORT_DEPTH} levels (reached ${path[path.length - 1]})`, {
+    throw new LoadError(`import chain deeper than ${MAX_IMPORT_DEPTH} levels (reached ${snippet(path[path.length - 1])})`, {
       file: path[path.length - 1] ?? null,
     });
   }
   for (const imp of node.imports) {
     if (!isSafeImportSpec(imp.file)) {
-      throw new LoadError(`unsafe import {import:${imp.file}}: traversal, absolute, and hidden paths are rejected`);
+      throw new LoadError(`unsafe import {import:${snippet(imp.file)}}: traversal, absolute, and hidden paths are rejected`);
     }
     if (path.includes(imp.file)) {
-      throw new CircularImport(`circular import detected: ${[...path, imp.file].join(" -> ")}`);
+      throw new CircularImport(`circular import detected: ${snippet([...path, imp.file].join(" -> "))}`);
     }
     if (typeof loadText !== "function") {
-      throw new LoadError(`cannot resolve {import:${imp.file}}: no loadText function was provided`);
+      throw new LoadError(`cannot resolve {import:${snippet(imp.file)}}: no loadText function was provided`);
     }
     let text;
     try {
       text = loadText(imp.file);
     } catch (err) {
-      throw new LoadError(`failed to load {import:${imp.file}}: ${err && err.message ? err.message : String(err)}`);
+      throw new LoadError(`failed to load {import:${snippet(imp.file)}}: ${snippet(err && err.message ? err.message : String(err))}`);
     }
     if (typeof text !== "string") {
-      throw new LoadError(`{import:${imp.file}} did not resolve to text`);
+      throw new LoadError(`{import:${snippet(imp.file)}} did not resolve to text`);
     }
     const child = parseLists(text, imp.file);
     const ns = `${imp.file.replace(/\//g, "_")}.`;
     for (const [name, list] of child.lists) {
       const merged = ns + name;
       if (ctx.lists.has(merged)) {
-        throw new ParseError(`duplicate list ${JSON.stringify(merged)} after {import:${imp.file}}`, {
+        throw new ParseError(`duplicate list ${snippet(JSON.stringify(merged))} after {import:${snippet(imp.file)}}`, {
           file: imp.file, list: merged, line: imp.line, construct: "import",
         });
       }
