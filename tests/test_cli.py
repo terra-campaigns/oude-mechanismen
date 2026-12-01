@@ -2003,24 +2003,26 @@ class TestSkillHygieneInvariants(unittest.TestCase):
 
     def test_skills_have_no_legacy_fallbacks_or_invalid_agy_rules(self):
         """Ensure skills and docs omit legacy script fallbacks and invalid agy rule syntax."""
-        skill_forbidden = ("python3 scripts/", "OUDE_MECHANISMEN_DIR", "ruby --disable-gems")
+        skill_forbidden = ("python3 scripts/", "OUDE_MECHANISMEN_DIR", "ruby --disable-gems", "_plugins/data_extractor.rb")
         for skill_path in sorted((REPO_ROOT / "skills").glob("*/SKILL.md")):
             text = skill_path.read_text(encoding="utf-8")
             for needle in skill_forbidden:
-                self.assertNotIn(needle, text, f"{skill_path.name} contains forbidden pattern: {needle}")
+                self.assertNotIn(needle, text, f"{skill_path.parent.name} contains forbidden pattern: {needle}")
 
         doc_paths = sorted((REPO_ROOT / "skills").glob("*/SKILL.md")) + [
             REPO_ROOT / "README.md",
             REPO_ROOT / "docs" / "MIGRATION_GUIDE.md",
         ]
-        agy_forbidden = ("allowNonWorkspaceAccess", "command(oude *)", "unsandboxed(oude *)")
+        agy_forbidden = ("allowNonWorkspaceAccess", "command(oude *)", "unsandboxed(oude *)", "command(regex:oude .*)")
         for doc_path in doc_paths:
             text = doc_path.read_text(encoding="utf-8")
             for needle in agy_forbidden:
                 self.assertNotIn(needle, text, f"{doc_path} contains invalid agy guidance: {needle}")
 
     def test_shell_out_skills_share_identical_sandbox_note(self):
-        """Verify all ten shell-out skills end with the identical Sandboxed Terminals note."""
+        """Verify exactly the ten shell-out skills end with the identical Sandboxed Terminals note."""
+        discovered = {p.parent.name for p in (REPO_ROOT / "skills").glob("*/SKILL.md")}
+        self.assertEqual(discovered, set(self.SHELL_OUT_SKILLS) | {"review-style"})
         notes = {}
         for name in self.SHELL_OUT_SKILLS:
             skill_path = REPO_ROOT / "skills" / name / "SKILL.md"
@@ -2028,6 +2030,7 @@ class TestSkillHygieneInvariants(unittest.TestCase):
             marker = "## Sandboxed Terminals\n\n"
             self.assertIn(marker, text, f"{name}/SKILL.md is missing ## Sandboxed Terminals")
             _, _, tail = text.partition(marker)
+            self.assertNotIn("\n## ", tail, f"{name}/SKILL.md has a section after ## Sandboxed Terminals")
             notes[name] = marker + tail.rstrip("\n")
 
         unique_notes = set(notes.values())
@@ -2037,26 +2040,38 @@ class TestSkillHygieneInvariants(unittest.TestCase):
         self.assertNotIn("## Sandboxed Terminals", review_style)
 
     def test_modified_docs_obey_heading_blank_line_rule(self):
-        """Check that every Markdown heading outside code fences is followed by a blank line."""
-        doc_paths = sorted((REPO_ROOT / "skills").glob("*/SKILL.md")) + [
-            REPO_ROOT / "README.md",
-            REPO_ROOT / "docs" / "MIGRATION_GUIDE.md",
-            REPO_ROOT / "CHANGELOG.md",
-        ]
+        """Check Markdown headings outside code fences are followed by a blank line (mirrors the CI file list)."""
+        doc_paths = sorted(
+            set((REPO_ROOT / "skills").glob("*/SKILL.md"))
+            | {REPO_ROOT / "README.md", REPO_ROOT / "CHANGELOG.md", REPO_ROOT / "AGENTS.md"}
+            | set((REPO_ROOT / "templates").glob("*.md.template"))
+            | set((REPO_ROOT / "templates" / "jekyll").glob("*.md.template"))
+            | set((REPO_ROOT / "docs").glob("**/*.md"))
+        )
         for doc_path in doc_paths:
             lines = doc_path.read_text(encoding="utf-8").splitlines()
-            in_fence = False
-            for idx, line in enumerate(lines):
-                if re.match(r"^\s*(```|~~~)", line):
-                    in_fence = not in_fence
-                    continue
-                if not in_fence and re.match(r"^#{1,6}\s", line):
-                    if idx + 1 < len(lines):
+            start = 0
+            if lines and lines[0].strip() == "---":
+                for idx in range(1, len(lines)):
+                    if lines[idx].strip() == "---":
+                        start = idx + 1
+                        break
+            fence = ""
+            for idx in range(start, len(lines)):
+                line = lines[idx]
+                if not fence:
+                    opened = re.match(r"^\s*(`{3,}|~{3,})", line)
+                    if opened:
+                        fence = opened.group(1)
+                        continue
+                    if re.match(r"^#{1,6}\s", line) and idx + 1 < len(lines):
                         self.assertEqual(
                             lines[idx + 1],
                             "",
                             f"Missing blank line after heading at {doc_path}:{idx + 1}",
                         )
+                elif re.match(r"^\s*" + fence[0] + "{%d,}\\s*$" % len(fence), line):
+                    fence = ""
 
 
 if __name__ == "__main__":
