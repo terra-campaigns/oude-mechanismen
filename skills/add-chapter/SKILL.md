@@ -87,7 +87,7 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
 ```
 
 > [!NOTE]
-> The hub/caravan link inside the comment block ensures Jekyll's `_plugins/data_extractor.rb` builds bidirectional links connecting the base/hub/caravan to this session.
+> The hub/caravan link inside the comment block ensures the `oude-mechanismen` RubyGem's `data_extractor.rb` plugin builds bidirectional links connecting the base/hub/caravan to this session.
 
 ## 4. Structure, Prose Formatting & Voice
 
@@ -211,8 +211,7 @@ Verify static site cohesion and referenced assets:
   - All internal relative markdown links resolve to existing files on disk.
   - All referenced image assets exist in `imgs/` or gallery paths.
   - Sequential episode numbering and chronological date (`nav_order`) align with campaign timeline.
-- Tier 1 catalogue compiled cleanly (`bundle exec jekyll build`).
-  - Static site builds without Liquid errors (`bundle exec jekyll build`).
+  - Static site builds without Liquid errors and compiles the Tier 1 catalogue (`.agents/context/catalog.json`) cleanly (`bundle exec jekyll build`).
 - **Pass Criterion:** Zero broken links or missing asset paths.
 
 ### Standardised Pre-Publishing Readiness Scorecard
@@ -234,21 +233,16 @@ No gate may be reported as `PASS` without its underlying verification check havi
 
 After achieving an overall verdict of `READY`:
 
-1. Refresh the Tier 1 catalogue: `bundle exec jekyll build`.
-2. Confirm the Jekyll build succeeds: `bundle exec jekyll build`.
-3. In downstream engineering repositories (`AretePX/*`), commit changes to a dedicated feature branch.
-4. In personal life vaults (`~/Repos/arete`), leave modified files unstaged for manual operator review.
-5. Once a Pull Request is merged or closed, immediately delete the feature branch locally and remotely to prevent branch sprawl:
+1. Refresh the Tier 1 catalogue (`.agents/context/catalog.json`) and confirm the Jekyll build succeeds: `bundle exec jekyll build`.
+2. In downstream engineering repositories (`AretePX/*`), commit changes to a dedicated feature branch.
+3. In personal life vaults (`~/Repos/arete`), leave modified files unstaged for manual operator review.
+4. Once a Pull Request is merged or closed, immediately delete the feature branch locally and remotely to prevent branch sprawl:
    ```bash
    git checkout main && git pull
    git branch -d <feature-branch>
    git fetch --prune
    ```
 
-## Sandboxed Terminals (agy)
+## Sandboxed Terminals
 
-If a command from this skill fails inside a sandboxed shell — agy `run_command` with `BypassSandbox: false` — with exit 127 (`command not found`) for `oude`, `bundle`, or `uv`, or with an unreadable path under `~/.local` (exit 2 / permission denied), the sandbox is the cause: its `PATH` lacks `~/.local/bin` and it cannot read `~/.local` ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). Remedies:
-
-1. Re-run the command with `BypassSandbox: true`; outside the sandbox, `~/.local/bin` is on `PATH`.
-2. Or have the operator mount `~/.local` read-only into the sandbox with a `permissions.allow` rule `read_file(<absolute path to ~/.local>)` in `~/.gemini/antigravity-cli/settings.json`, or enable the `allowNonWorkspaceAccess` setting; then `"$HOME/.local/bin/oude" <command>` works by absolute path.
-3. Or persist a standing `command(oude *)` / `unsandboxed(oude *)` allow rule so per-command bypasses do not prompt.
+If `oude`, `bundle`, or `uv` fails with exit `127` (`command not found`) or an unreadable `~/.local` path inside a sandboxed shell (for example Antigravity CLI `run_command` with `BypassSandbox: false`), re-run the command unsandboxed (`BypassSandbox: true` in `agy`) or, for local-only commands where the operator has mounted `~/.local` read-only, invoke `"$HOME/.local/bin/oude"` (or `"$HOME/.local/bin/bundle"`) by absolute path. Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or Pillar 3 PDFs still require unsandboxed execution; see `README.md` (`## Sandboxed Agent Harnesses (agy)`) for operator configuration ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)).

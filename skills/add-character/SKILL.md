@@ -85,7 +85,7 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
 ```
 
 > [!NOTE]
-> The link `[campaign-relationship](<relative_path_to_campaign_index.md>)` inside the comment block is parsed by Jekyll's native `_plugins/data_extractor.rb` to generate cross-link backlinks between the character and the campaign page. Calculate the relative path from the character's file location to the target campaign's `index.md` (e.g. `../../campaigns/UVG24XX/index.md` from `directory/Atles/`).
+> The link `[campaign-relationship](<relative_path_to_campaign_index.md>)` inside the comment block is parsed by the `oude-mechanismen` RubyGem's `data_extractor.rb` plugin to generate cross-link backlinks between the character and the campaign page. Calculate the relative path from the character's file location to the target campaign's `index.md` (e.g. `../../campaigns/UVG24XX/index.md` from `directory/Atles/`).
 
 ## 4. Prose Formatting
 
@@ -127,3 +127,7 @@ After writing the file:
    git branch -d <feature-branch>
    git fetch --prune
    ```
+
+## Sandboxed Terminals
+
+If `oude`, `bundle`, or `uv` fails with exit `127` (`command not found`) or an unreadable `~/.local` path inside a sandboxed shell (for example Antigravity CLI `run_command` with `BypassSandbox: false`), re-run the command unsandboxed (`BypassSandbox: true` in `agy`) or, for local-only commands where the operator has mounted `~/.local` read-only, invoke `"$HOME/.local/bin/oude"` (or `"$HOME/.local/bin/bundle"`) by absolute path. Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or Pillar 3 PDFs still require unsandboxed execution; see `README.md` (`## Sandboxed Agent Harnesses (agy)`) for operator configuration ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)).
