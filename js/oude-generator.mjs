@@ -8,32 +8,25 @@
 // a generator pair: lhs (the left-hand side, i.e. the list definitions) and
 // rhs (the right-hand side, i.e. the output template).
 
-// Error text is echoed to vault pages, so every engine error class caps its
-// message length: the 1 MB output budget must not be bypassable through
-// error text, whichever class is thrown.
+// Error text and structured fields are echoed to vault pages, so cap both
+// message length and field length: the 1 MB output budget must not be
+// bypassable through error text, whichever class is thrown.
 const MAX_ERROR_MESSAGE_CHARS = 4096;
 const MAX_NAME_CHARS = 200; // list-header / import-spec length cap (fail-closed)
+const MAX_SNIPPET_CHARS = 80;
 
-function capMessage(message) {
-  return typeof message === "string" && message.length > MAX_ERROR_MESSAGE_CHARS
-    ? `${message.slice(0, MAX_ERROR_MESSAGE_CHARS)}… (${message.length} chars total)`
-    : message;
-}
-
-// Structured error fields (file/list) are echoed to vault pages too, so cap
-// them as well: the 1 MB output budget must not be bypassable through them.
-function capField(value) {
-  return typeof value === "string" && value.length > MAX_NAME_CHARS
-    ? `${value.slice(0, MAX_NAME_CHARS)}… (${value.length} chars total)`
+function truncate(value, max) {
+  return typeof value === "string" && value.length > max
+    ? `${value.slice(0, max)}… (${value.length} chars total)`
     : value;
 }
 
 export class ParseError extends Error {
   constructor(message, details = {}) {
-    super(capMessage(message));
+    super(truncate(message, MAX_ERROR_MESSAGE_CHARS));
     this.name = "ParseError";
-    this.file = capField(details.file ?? null);
-    this.list = capField(details.list ?? null);
+    this.file = truncate(details.file ?? null, MAX_NAME_CHARS);
+    this.list = truncate(details.list ?? null, MAX_NAME_CHARS);
     this.line = details.line ?? null;
     this.construct = details.construct ?? null;
   }
@@ -41,37 +34,37 @@ export class ParseError extends Error {
 
 export class UndefinedReference extends Error {
   constructor(message) {
-    super(capMessage(message));
+    super(truncate(message, MAX_ERROR_MESSAGE_CHARS));
     this.name = "UndefinedReference";
   }
 }
 
 export class CircularImport extends Error {
   constructor(message) {
-    super(capMessage(message));
+    super(truncate(message, MAX_ERROR_MESSAGE_CHARS));
     this.name = "CircularImport";
   }
 }
 
 export class CycleError extends Error {
   constructor(message) {
-    super(capMessage(message));
+    super(truncate(message, MAX_ERROR_MESSAGE_CHARS));
     this.name = "CycleError";
   }
 }
 
 export class RenderBudgetExceeded extends Error {
   constructor(message) {
-    super(capMessage(message));
+    super(truncate(message, MAX_ERROR_MESSAGE_CHARS));
     this.name = "RenderBudgetExceeded";
   }
 }
 
 export class LoadError extends Error {
   constructor(message, details = {}) {
-    super(capMessage(message));
+    super(truncate(message, MAX_ERROR_MESSAGE_CHARS));
     this.name = "LoadError";
-    this.file = capField(details.file ?? null);
+    this.file = truncate(details.file ?? null, MAX_NAME_CHARS);
   }
 }
 
@@ -84,7 +77,7 @@ const MAX_IMPORT_DEPTH = 64; // {import:...} chain length limit
 const MAX_WEIGHT = 1e6;
 const HEADER_RE = /^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/;
 const IMPORT_RE = /^\{import:([^}]+)\}$/;
-const WEIGHT_RE = /^(.*?)\s*\^(\S*)$/;
+const WEIGHT_RE = /^(.*?)\s*\^(\S*)\s*$/;
 const NUMBER_RE = /^\d+(\.\d+)?$/;
 const DICE_RE = /^\s*(-?\d+)\s*-\s*(-?\d+)\s*$/;
 const SAFE_IMPORT_RE = /^[A-Za-z0-9][A-Za-z0-9_.\-/]*$/;
@@ -133,7 +126,7 @@ export function parseLists(lhsText, file = "lhs") {
         continue;
       }
       if (!HEADER_RE.test(text)) {
-        throw new ParseError(`unrecognised list header ${snippet(JSON.stringify(text))}`, {
+        throw new ParseError(`unrecognised list header ${truncate(JSON.stringify(text), MAX_SNIPPET_CHARS)}`, {
           file, line: lineNo, construct: "list header",
         });
       }
@@ -143,7 +136,7 @@ export function parseLists(lhsText, file = "lhs") {
         });
       }
       if (lists.has(text)) {
-        throw new ParseError(`duplicate list ${snippet(JSON.stringify(text))}`, {
+        throw new ParseError(`duplicate list ${truncate(JSON.stringify(text), MAX_SNIPPET_CHARS)}`, {
           file, list: text, line: lineNo, construct: "list header",
         });
       }
@@ -213,11 +206,10 @@ export function parseLists(lhsText, file = "lhs") {
 }
 
 function isSafeImportSpec(spec) {
-  if (typeof spec !== "string" || spec.length === 0 || spec.length > 200) return false;
-  if (spec.includes("\\") || spec.startsWith("/") || spec.includes("..")) return false;
+  if (typeof spec !== "string" || spec.length === 0 || spec.length > MAX_NAME_CHARS) return false;
+  if (spec.includes("..")) return false;
   if (!SAFE_IMPORT_RE.test(spec)) return false;
-  return spec.split("/").every((seg) => seg !== "" && seg !== "." && seg !== ".."
-    && !seg.startsWith(".") && !seg.startsWith("_"));
+  return spec.split("/").every((seg) => seg !== "" && !seg.startsWith(".") && !seg.startsWith("_"));
 }
 
 // Walker alias method: O(n) build, O(1) weighted draws.
@@ -255,16 +247,30 @@ function countExpansion(ctx) {
   }
 }
 
+function isEscaped(text, index) {
+  let backslashes = 0;
+  for (let k = index - 1; k >= 0 && text[k] === "\\"; k--) backslashes++;
+  return backslashes % 2 === 1;
+}
+
+// Quote tracking applies only inside [...] expression brackets; inside {...}
+// alternation prose apostrophes and quotes are plain text, while nested [...]
+// spans are skipped as bracket expressions so embedded quotes/braces never leak.
 function findMatching(text, start, open, close) {
+  const trackQuotes = open === "[";
   let depth = 0;
   let quote = null;
   for (let i = start; i < text.length; i++) {
     const c = text[i];
     if (quote) {
-      if (c === quote && text[i - 1] !== "\\") quote = null;
+      if (c === quote && !isEscaped(text, i)) quote = null;
       continue;
     }
-    if (c === '"' || c === "'") { quote = c; continue; }
+    if (trackQuotes && (c === '"' || c === "'")) { quote = c; continue; }
+    if (!trackQuotes && c === "[") {
+      const end = findMatching(text, i, "[", "]");
+      if (end >= 0) { i = end; continue; }
+    }
     if (c === open) depth++;
     else if (c === close) {
       depth--;
@@ -274,7 +280,7 @@ function findMatching(text, start, open, close) {
   return -1;
 }
 
-function splitTop(s, sep) {
+function splitTop(s, sep, respectQuotes = true) {
   const parts = [];
   let depth = 0;
   let quote = null;
@@ -283,10 +289,14 @@ function splitTop(s, sep) {
     const c = s[i];
     if (quote) {
       cur += c;
-      if (c === quote && s[i - 1] !== "\\") quote = null;
+      if (c === quote && !isEscaped(s, i)) quote = null;
       continue;
     }
-    if (c === '"' || c === "'") { quote = c; cur += c; continue; }
+    if (respectQuotes && (c === '"' || c === "'")) { quote = c; cur += c; continue; }
+    if (!respectQuotes && c === "[") {
+      const end = findMatching(s, i, "[", "]");
+      if (end >= 0) { cur += s.slice(i, end + 1); i = end; continue; }
+    }
     if (c === "(" || c === "[" || c === "{") depth++;
     else if (c === ")" || c === "]" || c === "}") depth--;
     if (c === sep && depth === 0) { parts.push(cur); cur = ""; continue; }
@@ -300,17 +310,13 @@ function currentList(ctx) {
   return ctx.path.length > 0 ? ctx.path[ctx.path.length - 1] : null;
 }
 
-// Truncates an echoed source snippet so error messages stay bounded.
-function snippet(s, max = 80) {
-  return s.length > max ? `${s.slice(0, max)}… (${s.length} chars total)` : s;
-}
-
 // Builds a render-phase ParseError carrying file/list/line from the context
 // (line = the line of the list item currently being expanded, when known).
 function renderError(ctx, message, construct) {
+  const activeFile = ctx.files && ctx.files.length > 0 ? ctx.files[ctx.files.length - 1] : null;
   return new ParseError(message, {
     construct,
-    file: ctx.file ?? null,
+    file: activeFile ?? ctx.file ?? null,
     list: currentList(ctx),
     line: ctx.lines && ctx.lines.length > 0 ? ctx.lines[ctx.lines.length - 1] : null,
   });
@@ -372,16 +378,17 @@ function evalBraces(inner, ctx) {
     const lo = Number(dice[1]);
     const hi = Number(dice[2]);
     if (lo > hi) {
-      throw renderError(ctx, `reversed dice range {${snippet(inner.trim())}}: ${lo} is greater than ${hi}`, "dice range");
+      throw renderError(ctx, `reversed dice range {${truncate(inner.trim(), MAX_SNIPPET_CHARS)}}: ${lo} is greater than ${hi}`, "dice range");
     }
     return String(lo + Math.floor(ctx.rng() * (hi - lo + 1)));
   }
-  const parts = splitTop(inner, "|");
+  const parts = splitTop(inner, "|", false);
   if (parts.length > 1) {
     countExpansion(ctx);
-    return evalText(parts[Math.floor(ctx.rng() * parts.length)], ctx);
+    const idx = Math.min(parts.length - 1, Math.floor(ctx.rng() * parts.length));
+    return evalText(parts[idx], ctx);
   }
-  throw renderError(ctx, `unrecognised construct {${snippet(inner.trim())}}`, "brace expression");
+  throw renderError(ctx, `unrecognised construct {${truncate(inner.trim(), MAX_SNIPPET_CHARS)}}`, "brace expression");
 }
 
 // [ ... ] — comma sequences are evaluated in order and the last value wins;
@@ -411,21 +418,23 @@ function materialise(v, ctx) {
 function expandItem(list, item, ctx) {
   ctx.path.push(list.name);
   ctx.lines.push(item.line);
+  ctx.files.push(item.file ?? null);
   try {
     const text = evalText(item.text, ctx);
-    return { kind: "item", text, attrs: item.attrs, list: list.name, line: item.line };
+    return { kind: "item", text, attrs: item.attrs, list: list.name, line: item.line, file: item.file ?? null };
   } finally {
     ctx.path.pop();
     ctx.lines.pop();
+    ctx.files.pop();
   }
 }
 
 function guardPath(name, ctx) {
   if (ctx.path.includes(name)) {
-    throw new CycleError(`reference cycle detected: ${snippet([...ctx.path, name].join(" -> "))}`);
+    throw new CycleError(`reference cycle detected: ${truncate([...ctx.path, name].join(" -> "), MAX_SNIPPET_CHARS)}`);
   }
   if (ctx.path.length >= MAX_DEPTH) {
-    throw new CycleError(`reference depth limit of ${MAX_DEPTH} exceeded at [${snippet(name)}]`);
+    throw new CycleError(`reference depth limit of ${MAX_DEPTH} exceeded at [${truncate(name, MAX_SNIPPET_CHARS)}]`);
   }
 }
 
@@ -433,7 +442,7 @@ function expandList(name, ctx) {
   guardPath(name, ctx);
   countExpansion(ctx);
   const list = ctx.lists.get(name);
-  if (!list) throw new UndefinedReference(`undefined reference [${snippet(name)}]`);
+  if (!list) throw new UndefinedReference(`undefined reference [${truncate(name, MAX_SNIPPET_CHARS)}]`);
   if (!list.alias) list.alias = buildAlias(list.items.map((it) => it.weight));
   const item = list.items[drawIndex(list.alias, ctx.rng)];
   return expandItem(list, item, ctx);
@@ -443,10 +452,10 @@ function expandList(name, ctx) {
 function selectUnique(name, n, ctx) {
   guardPath(name, ctx);
   const list = ctx.lists.get(name);
-  if (!list) throw new UndefinedReference(`undefined reference [${snippet(name)}]`);
+  if (!list) throw new UndefinedReference(`undefined reference [${truncate(name, MAX_SNIPPET_CHARS)}]`);
   const size = list.items.length;
   if (!Number.isInteger(n) || n <= 0 || n > size) {
-    throw renderError(ctx, `.selectUnique(n) on [${name}] requires an integer 1 <= n <= ${size}, got ${String(n)}`, "selectUnique");
+    throw renderError(ctx, `.selectUnique(n) on [${truncate(name, MAX_SNIPPET_CHARS)}] requires an integer 1 <= n <= ${size}, got ${String(n)}`, "selectUnique");
   }
   const order = list.items.map((_, i) => i);
   const picked = [];
@@ -456,8 +465,7 @@ function selectUnique(name, n, ctx) {
     const alias = buildAlias(remaining.map((p) => list.items[p].weight));
     const j = drawIndex(alias, ctx.rng);
     const chosen = remaining[j];
-    const chosenPos = order.indexOf(chosen);
-    order[chosenPos] = order[i];
+    order[i + j] = order[i];
     order[i] = chosen;
     picked.push(chosen);
   }
@@ -468,7 +476,7 @@ function attributeAccess(v, name, ctx) {
   const val = materialise(v, ctx);
   if (val && val.kind === "item") {
     if (!val.attrs.has(name)) {
-      throw new UndefinedReference(`attribute .${snippet(name)} is not defined on the item drawn from [${snippet(val.list)}]`);
+      throw new UndefinedReference(`attribute .${truncate(name, MAX_SNIPPET_CHARS)} is not defined on the item drawn from [${truncate(val.list, MAX_SNIPPET_CHARS)}]`);
     }
     // Attribute values are re-evaluated on access; count the expansion and
     // guard the path so a self-referencing attribute raises a typed error
@@ -478,11 +486,13 @@ function attributeAccess(v, name, ctx) {
     guardPath(attrPath, ctx);
     ctx.path.push(attrPath);
     ctx.lines.push(val.line ?? null);
+    ctx.files.push(val.file ?? null);
     try {
       return evalText(val.attrs.get(name), ctx);
     } finally {
       ctx.path.pop();
       ctx.lines.pop();
+      ctx.files.pop();
     }
   }
   throw renderError(ctx, `.${name} attribute access requires an assigned list item`, "attribute access");
@@ -494,7 +504,7 @@ function toNumber(v, ctx) {
   if (typeof val === "string") {
     const num = Number(val);
     if (val.trim() === "" || Number.isNaN(num)) {
-      throw renderError(ctx, `cannot use ${snippet(JSON.stringify(val))} as a number`, "arithmetic");
+      throw renderError(ctx, `cannot use ${truncate(JSON.stringify(val), MAX_SNIPPET_CHARS)} as a number`, "arithmetic");
     }
     return num;
   }
@@ -543,14 +553,14 @@ class ExprParser {
   }
 
   fail(message, construct = "expression") {
-    throw renderError(this.ctx, `${message} in [${snippet(this.src.trim())}]`, construct);
+    throw renderError(this.ctx, `${message} in [${truncate(this.src.trim(), MAX_SNIPPET_CHARS)}]`, construct);
   }
 
   parseExpr() {
     this.depth += 1;
     if (this.depth > MAX_EXPR_DEPTH) {
       this.depth -= 1;
-      throw renderError(this.ctx, `expression nesting deeper than ${MAX_EXPR_DEPTH} levels in [${snippet(this.src.trim())}]`, "expression nesting");
+      throw renderError(this.ctx, `expression nesting deeper than ${MAX_EXPR_DEPTH} levels in [${truncate(this.src.trim(), MAX_SNIPPET_CHARS)}]`, "expression nesting");
     }
     try {
       return this.parseAddSub();
@@ -647,6 +657,25 @@ class ExprParser {
     this.fail("unterminated string literal");
   }
 
+  // Matches a known list or namespaced import reference (including hyphenated
+  // or digit-leading headers accepted by HEADER_RE / SAFE_IMPORT_RE) before
+  // falling back to numeric literals or subtraction.
+  matchListRef() {
+    const m = this.src.slice(this.pos).match(/^[A-Za-z0-9_][A-Za-z0-9_.\-]*/);
+    if (!m) return null;
+    let candidate = m[0];
+    while (candidate.length > 0) {
+      if (this.ctx.lists.has(candidate)) {
+        this.pos += candidate.length;
+        return { kind: "list", name: candidate };
+      }
+      const dot = candidate.lastIndexOf(".");
+      if (dot <= 0) break;
+      candidate = candidate.slice(0, dot);
+    }
+    return null;
+  }
+
   parsePrimary() {
     this.skipWs();
     const c = this.peek();
@@ -660,6 +689,8 @@ class ExprParser {
       return v;
     }
     if (c === '"' || c === "'") return this.readString();
+    const knownList = this.matchListRef();
+    if (knownList) return knownList;
     if (/[0-9]/.test(c)) return this.readNumber();
     if (/[A-Za-z_]/.test(c)) {
       const segments = [this.readIdent()];
@@ -682,7 +713,7 @@ class ExprParser {
         return v;
       }
       if (this.ctx.vars.has(dotted)) return this.ctx.vars.get(dotted);
-      throw new UndefinedReference(`undefined reference [${snippet(dotted)}]`);
+      throw new UndefinedReference(`undefined reference [${truncate(dotted, MAX_SNIPPET_CHARS)}]`);
     }
     this.fail(`unexpected character ${JSON.stringify(c)}`);
   }
@@ -713,7 +744,16 @@ class ExprParser {
       if (this.peek() !== ")") this.fail('expected ")" after .joinItems argument', "method");
       this.pos++;
       if (!Array.isArray(val)) this.fail(".joinItems applies to a list of items", "method");
-      return val.map((x) => renderValue(x, this.ctx)).join(sep);
+      let total = 0;
+      const parts = val.map((x, idx) => {
+        const rendered = renderValue(x, this.ctx);
+        total += rendered.length + (idx > 0 ? sep.length : 0);
+        if (total > MAX_OUTPUT_CHARS) {
+          throw new RenderBudgetExceeded(`output budget exceeded: more than ${MAX_OUTPUT_CHARS} characters (1 MB)`);
+        }
+        return rendered;
+      });
+      return parts.join(sep);
     }
     if (name === "upperCase") {
       return renderValue(val, this.ctx).toUpperCase();
@@ -727,51 +767,53 @@ function evalExpr(src, ctx) {
   const value = parser.parseExpr();
   parser.skipWs();
   if (parser.pos < parser.src.length) {
-    parser.fail(`unexpected trailing input ${snippet(JSON.stringify(parser.src.slice(parser.pos)))}`);
+    parser.fail(`unexpected trailing input ${truncate(JSON.stringify(parser.src.slice(parser.pos)), MAX_SNIPPET_CHARS)}`);
   }
   return value;
 }
 
 // {import:file} merges the imported lists under a namespace prefix
-// ("file.listname"); traversal specs are rejected and import cycles raise
-// CircularImport.
-function resolveImports(node, ctx, loadText, path) {
+// ("file.listname"); traversal specs are rejected, import cycles raise
+// CircularImport, and diamond imports deduplicate via visited.
+function resolveImports(node, ctx, loadText, path, visited = new Set()) {
   if (path.length > MAX_IMPORT_DEPTH) {
-    throw new LoadError(`import chain deeper than ${MAX_IMPORT_DEPTH} levels (reached ${snippet(path[path.length - 1])})`, {
+    throw new LoadError(`import chain deeper than ${MAX_IMPORT_DEPTH} levels (reached ${truncate(path[path.length - 1], MAX_SNIPPET_CHARS)})`, {
       file: path[path.length - 1] ?? null,
     });
   }
   for (const imp of node.imports) {
     if (!isSafeImportSpec(imp.file)) {
-      throw new LoadError(`unsafe import {import:${snippet(imp.file)}}: traversal, absolute, and hidden paths are rejected`);
+      throw new LoadError(`unsafe import {import:${truncate(imp.file, MAX_SNIPPET_CHARS)}}: traversal, absolute, and hidden paths are rejected`);
     }
     if (path.includes(imp.file)) {
-      throw new CircularImport(`circular import detected: ${snippet([...path, imp.file].join(" -> "))}`);
+      throw new CircularImport(`circular import detected: ${truncate([...path, imp.file].join(" -> "), MAX_SNIPPET_CHARS)}`);
     }
+    if (visited.has(imp.file)) continue;
     if (typeof loadText !== "function") {
-      throw new LoadError(`cannot resolve {import:${snippet(imp.file)}}: no loadText function was provided`);
+      throw new LoadError(`cannot resolve {import:${truncate(imp.file, MAX_SNIPPET_CHARS)}}: no loadText function was provided`);
     }
     let text;
     try {
       text = loadText(imp.file);
     } catch (err) {
-      throw new LoadError(`failed to load {import:${snippet(imp.file)}}: ${snippet(err && err.message ? err.message : String(err))}`);
+      throw new LoadError(`failed to load {import:${truncate(imp.file, MAX_SNIPPET_CHARS)}}: ${truncate(err && err.message ? err.message : String(err), MAX_SNIPPET_CHARS)}`);
     }
     if (typeof text !== "string") {
-      throw new LoadError(`{import:${snippet(imp.file)}} did not resolve to text`);
+      throw new LoadError(`{import:${truncate(imp.file, MAX_SNIPPET_CHARS)}} did not resolve to text`);
     }
+    visited.add(imp.file);
     const child = parseLists(text, imp.file);
     const ns = `${imp.file.replace(/\//g, "_")}.`;
     for (const [name, list] of child.lists) {
       const merged = ns + name;
       if (ctx.lists.has(merged)) {
-        throw new ParseError(`duplicate list ${snippet(JSON.stringify(merged))} after {import:${snippet(imp.file)}}`, {
+        throw new ParseError(`duplicate list ${truncate(JSON.stringify(merged), MAX_SNIPPET_CHARS)} after {import:${truncate(imp.file, MAX_SNIPPET_CHARS)}}`, {
           file: imp.file, list: merged, line: imp.line, construct: "import",
         });
       }
       ctx.lists.set(merged, { ...list, name: merged });
     }
-    resolveImports(child, ctx, loadText, [...path, imp.file]);
+    resolveImports(child, ctx, loadText, [...path, imp.file], visited);
   }
 }
 
@@ -796,6 +838,7 @@ export function generate(input, options = {}) {
     vars: new Map(), // per-render scope, reset on every generate() call
     path: [], // reference path stack for cycle detection
     lines: [], // line of the item being expanded, parallel to path
+    files: [], // source file of the item being expanded, parallel to path
     expansions: 0,
     textDepth: 0,
   };
@@ -804,6 +847,7 @@ export function generate(input, options = {}) {
   // ParseError instead of leaking a RangeError to hosts.
   try {
     resolveImports(parsed, ctx, options.loadText, [parsed.file || "lhs"]);
+    ctx.file = options.rhsFile || "rhs";
     return evalText(rhsText, ctx);
   } catch (err) {
     if (err instanceof RangeError) {

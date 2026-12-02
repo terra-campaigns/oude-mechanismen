@@ -149,6 +149,10 @@ class TestE2EJekyllBuild(unittest.TestCase):
         by_path = {entry["path"]: entry for entry in catalog["entries"]}
         self.assertEqual(by_path["directory/alpha.md"]["id"], "alpha")
         self.assertIsNone(by_path["campaigns/session-001.md"]["id"])
+        self.assertFalse(
+            any(p.startswith("systems/generators/") for p in paths),
+            f"generator files/symlinks must never enter catalog.json: {paths}",
+        )
 
     def test_3_monolithic_all_content_html_not_generated(self):
         """Regression guard for #25/#35: no /all-content.html unless the vault ships its own."""
@@ -194,7 +198,9 @@ class TestE2EJekyllBuild(unittest.TestCase):
         self.assertEqual(emitted, ["sample.json"], "only the allowlisted sample generator may be emitted")
         data = json.loads((generators_dir / "sample.json").read_text(encoding="utf-8"))
         self.assertEqual(data["name"], "sample")
-        self.assertIn("shared.thing", data["lhs"], "{import:shared} must be merged with a namespace prefix")
+        self.assertIn("sample", data["lhs"])
+        self.assertIn("shared", data["imports"])
+        self.assertIn("thing", data["imports"]["shared"])
         self.assertIn("[sample]", data["rhs"])
 
         self.assertFalse(

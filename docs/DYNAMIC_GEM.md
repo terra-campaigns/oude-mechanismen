@@ -4,8 +4,8 @@ How the `oude-mechanismen` RubyGem powers a campaign vault's Jekyll site, how to
 
 ## What the gem provides
 
-- **In-memory Jekyll plugins**: `lib/oude_mechanismen.rb` requires `jekyll/_plugins/data_extractor.rb` (Tier 1 catalogue compiler → local gitignored cache `.agents/context/catalog.json`, with `engine_version` stamping). No `_plugins/` directory is ever copied into the vault.
-- **Shared Liquid includes**: a `Jekyll::Hooks.register :site, :after_reset` hook appends the gem's `jekyll/_includes/` to `site.includes_load_paths`, so `connected_to.html`, `image_gallery.html`, and the header includes resolve from the gem. Vault-local `_includes/` still take precedence.
+- **In-memory Jekyll plugins**: `lib/oude_mechanismen.rb` requires `jekyll/_plugins/data_extractor.rb` (Tier 1 catalogue compiler → local gitignored cache `.agents/context/catalog.json`, with `engine_version` stamping) and `jekyll/_plugins/generator_emitter.rb` (emits `/assets/oude/oude-generator.js` and `/assets/oude/generators/<name>.json` for opt-in generators under `systems/generators/`). No `_plugins/` directory is ever copied into the vault.
+- **Shared Liquid includes**: a `Jekyll::Hooks.register :site, :after_reset` hook appends the gem's `jekyll/_includes/` to `site.includes_load_paths`, so `connected_to.html`, `image_gallery.html`, `generator.html`, and the header includes resolve from the gem. Vault-local `_includes/` still take precedence.
 - **Version stamping**: the gem reads the engine `VERSION` file at build time and records it as `engine_version` in the local `catalog.json` cache (not versioned in Git).
 
 ## Installation
@@ -73,8 +73,13 @@ and `systems/generators/greeting_rhs.md`:
 [ greeting ]!
 ```
 
+The build bundles `{import:other}` files referenced in the LHS into `/assets/oude/generators/<name>.json` (one JSON file per generator):
 
-The build resolves `{import:other}` lines in the LHS — which pull another generator's lists in under a `other.` namespace prefix — at build time, and emits exactly one JSON document per generator at `/assets/oude/generators/<name>.json`. The page renders the result in a monospace block on load, with a re-roll button, and honours a `#seed=<n>` URL hash for reproducible output. Only regular files inside `systems/generators/` are ever emitted: hidden and underscore-prefixed folders are skipped, and symlinks — including a symlinked `systems/generators` folder itself — are rejected because each file's resolved real path must stay inside that directory, so `_gm-materials/` (the vault's private Tier 2/3 GM-only materials — see [AGENTS.md](../AGENTS.md)) can never be published this way. See [design 008](designs/008_local_generator_engine.md) for the supported syntax subset and the typed errors vault authors may hit.
+- **Naming & uniqueness**: generator `<name>` must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` and be unique across `systems/generators/**` subdirectories.
+- **Imports**: `{import:other}` resolves `other_lhs.md` or `other.md` (use `other.md` for shared list-only libraries without a standalone `_rhs.md`) under an `other.` namespace prefix; subdirectory paths flatten `/` to `_` (`{import:sub/other}` merges under `sub_other.`).
+- **Seeds & re-rolling**: the block prints `seed: <n>` at the bottom. Clicking **Re-roll** advances the existing RNG stream; loading or reloading the page with `#seed=<n>` replays from that seed.
+- **Styling & build**: target `.oude-generator`, `.oude-generator-output`, `.oude-generator-reroll`, and `.oude-generator-invalid` in `_sass/custom/custom.scss`. Because `generator_emitter.rb` is a gem plugin, it runs in the ADR 001 GitHub Actions `pages.yml` build (not GitHub Pages' built-in Jekyll builder).
+- **Containment**: only regular files inside `systems/generators/` are ever read or emitted; hidden and underscore-prefixed folders are skipped, and symlinks — at root, subdirectory, or file level — are rejected via `File.realpath` containment so `_gm-materials/` (private Tier 2/3 GM materials — see [AGENTS.md](../AGENTS.md)) can never be published or indexed. See [design 008](designs/008_local_generator_engine.md) for the supported syntax subset and typed error classes.
 
 ## Engine branches: `main` vs `develop`
 
@@ -114,3 +119,4 @@ Until the gem is published to a registry — the future alternative, which makes
 | `bundle: command not found` on Debian 13 (`trixie`) | Use `bundle3.3` (e.g. `bundle3.3 install && bundle3.3 exec jekyll build`), or create `~/.local/bin/bundle -> /usr/bin/bundle3.3`. |
 | Gem build fails locally | `gem build oude-mechanismen.gemspec` in the engine checkout; CI validates this on every PR. |
 | Dependabot opens an inverted "downgrade" PR for `oude-mechanismen` (e.g. v0.5.3 → v0.4.1) | The gem is git-tag pinned, so Dependabot's git-ref updater mis-sorts tags without a registry. Ensure `.github/dependabot.yml` ignores `oude-mechanismen` (`oude doctor --fix` adds the rule) and bump the `tag:` in the `Gemfile` manually. |
+| Generator shows `Could not load generator "<name>": HTTP 404` or `ParseError` | Verify `systems/generators/<name>_lhs.md` and `<name>_rhs.md` exist with a valid `<name>` (`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`), check the site builds via GitHub Actions `pages.yml`, and read the `file`/`list`/`line` suffix reported in the fallback block for syntax errors. |

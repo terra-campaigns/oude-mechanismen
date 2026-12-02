@@ -35,9 +35,7 @@ for (const vector of vectors) {
     const rng = engine.mulberry32(vector.seed >>> 0);
     const loadText = vector.loadText
       ? (name) => (Object.prototype.hasOwnProperty.call(vector.loadText, name) ? vector.loadText[name] : null)
-      : vector.loadTextChain
-        ? chainLoadText(vector.loadTextChain)
-        : undefined;
+      : undefined;
     const run = () => engine.generate({ lhs: vector.lhs, rhs: vector.rhs }, { rng, loadText });
     if (vector.expect.type === "ok") {
       assert.strictEqual(run(), vector.expect.output);
@@ -58,27 +56,11 @@ for (const vector of vectors) {
             assert.deepEqual(err[key], value, `error field ${key}: expected ${JSON.stringify(value)}, got ${JSON.stringify(err[key])}`);
           }
         }
-        if (vector.expect.maxMessageLength) {
-          assert.ok(
-            err.message.length <= vector.expect.maxMessageLength,
-            `message length ${err.message.length} exceeds bound ${vector.expect.maxMessageLength}`,
-          );
-        }
-        if (vector.expect.maxFieldLength) {
-          for (const [field, bound] of Object.entries(vector.expect.maxFieldLength)) {
-            const value = err[field];
-            assert.ok(
-              value == null || String(value).length <= bound,
-              `field ${field} length ${value == null ? "null" : String(value).length} exceeds bound ${bound}`,
-            );
-          }
-        }
         return true;
       });
     }
   });
 }
-
 
 test("engine module exposes the contract surface", () => {
   for (const name of ["parseLists", "generate", "mulberry32"]) {
@@ -103,6 +85,23 @@ test("ParseError carries file, list, and line", () => {
   assert.equal(caught.line, 2);
 });
 
+test("RHS ParseError attributes file to rhsFile instead of lhs", () => {
+  assert.throws(
+    () => engine.generate({ lhs: "a\n  ok", rhs: "{9-2}" }, { rng: engine.mulberry32(1), file: "sample_lhs.md", rhsFile: "sample_rhs.md" }),
+    (err) => {
+      assert.ok(err instanceof engine.ParseError);
+      assert.equal(err.file, "sample_rhs.md");
+      assert.equal(err.list, null);
+      return true;
+    },
+  );
+});
+
+test("escaped backslash before closing quote inside [...] expression parses cleanly", () => {
+  const out = engine.generate({ lhs: "a\n  ok", rhs: '["foo\\\\"]' }, { rng: engine.mulberry32(1) });
+  assert.equal(out, "foo\\");
+});
+
 test("generate requires a host-injected rng", () => {
   assert.throws(
     () => engine.generate({ lhs: "a\n  x", rhs: "[a]" }, {}),
@@ -110,19 +109,32 @@ test("generate requires a host-injected rng", () => {
   );
 });
 
-test("deep-nesting error messages stay bounded (no unbounded echo)", () => {
-  const rhs = `[${"(".repeat(500)}1${")".repeat(500)}]`;
+test("deep expression parens raise typed ParseError with bounded message", () => {
+  const rhs = `[${"(".repeat(200)}1${")".repeat(200)}]`;
   assert.throws(
     () => engine.generate({ lhs: "x\n  y", rhs }, { rng: engine.mulberry32(1) }),
     (err) => {
       assert.ok(err instanceof engine.ParseError, `expected ParseError, got ${err && err.constructor.name}`);
+      assert.ok(err.message.includes("nesting"));
       assert.ok(err.message.length < 200, `error message length ${err.message.length} must stay bounded`);
       return true;
     },
   );
 });
 
-test("deep non-circular import chain raises a typed error, never RangeError", () => {
+test("deep template alternation exercises MAX_TEXT_DEPTH (256) cleanly", () => {
+  const rhs = `${"{a|".repeat(300)}x${"}".repeat(300)}`;
+  assert.throws(
+    () => engine.generate({ lhs: "x\n  y", rhs }, { rng: () => 0.9 }),
+    (err) => {
+      assert.ok(err instanceof engine.ParseError, `expected ParseError, got ${err && err.constructor.name}`);
+      assert.ok(err.message.includes("template nesting"), `unexpected message: ${err.message}`);
+      return true;
+    },
+  );
+});
+
+test("deep non-circular import chain raises LoadError, never RangeError", () => {
   const loadText = chainLoadText({ prefix: "i", depth: 5000 });
   assert.throws(
     () => engine.generate({ lhs: "{import:i1}", rhs: "[i1.l]" }, { rng: engine.mulberry32(1), loadText }),
@@ -134,7 +146,22 @@ test("deep non-circular import chain raises a typed error, never RangeError", ()
   );
 });
 
-test("M9: 3MB identifier in brackets -> UndefinedReference with bounded message", () => {
+test("diamond import DAG resolves in linear time without duplicate-list or exponential blowup", () => {
+  const depth = 30;
+  const files = {};
+  for (let i = 0; i < depth; i++) {
+    files[`d${i}`] = `{import:d${i + 1}a}\n{import:d${i + 1}b}\n`;
+    files[`d${i + 1}a`] = i + 1 < depth ? `{import:d${i + 1}}\n` : "v\n  leaf\n";
+    files[`d${i + 1}b`] = i + 1 < depth ? `{import:d${i + 1}}\n` : "v\n  leaf\n";
+  }
+  const out = engine.generate(
+    { lhs: "{import:d0}\nmain\n  [d30a.v]", rhs: "[main]" },
+    { rng: engine.mulberry32(1), loadText: (n) => files[n] ?? null },
+  );
+  assert.equal(out, "leaf");
+});
+
+test("3MB identifier in brackets -> UndefinedReference with bounded message", () => {
   const rhs = `[${"x".repeat(3_000_000)}]`;
   assert.throws(
     () => engine.generate({ lhs: "a\n  y", rhs }, { rng: engine.mulberry32(1) }),
@@ -146,22 +173,46 @@ test("M9: 3MB identifier in brackets -> UndefinedReference with bounded message"
   );
 });
 
-test("M10: 2MB self-referencing list header -> typed ParseError with bounded message and fields", () => {
-  const name = "n".repeat(2_000_000);
-  const lhs = `${name}\n  [${name}]`;
+test("huge import spec -> LoadError with bounded message", () => {
+  const lhs = `{import:${"a".repeat(5000)}}`;
   assert.throws(
-    () => engine.generate({ lhs, rhs: `[${name}]` }, { rng: engine.mulberry32(1) }),
+    () => engine.generate({ lhs, rhs: "x" }, { rng: engine.mulberry32(1) }),
     (err) => {
-      assert.ok(err instanceof engine.ParseError, `expected ParseError, got ${err && err.constructor.name}`);
-      assert.ok(err.message.includes("list header too long"), `message should name the construct: ${err.message}`);
-      assert.ok(err.message.length <= 4200, `message length ${err.message.length} must be bounded (raw echo would be ~2MB)`);
-      assert.ok(!err.list || err.list.length <= 250, `err.list length ${err.list && err.list.length} must be bounded`);
+      assert.ok(err instanceof engine.LoadError, `expected LoadError, got ${err && err.constructor.name}`);
+      assert.ok(err.message.length <= 4200, `message length ${err.message.length} must be bounded`);
       return true;
     },
   );
 });
 
-test("M9: loadText throwing a 2MB message -> LoadError with bounded message", () => {
+test("list-header 200-char accepted and 201-char / 2MB rejected with bounded message and fields", () => {
+  const okName = "n".repeat(200);
+  assert.throws(
+    () => engine.generate({ lhs: `${okName}\n  x{y\n`, rhs: `[${okName}]` }, { rng: engine.mulberry32(1) }),
+    (err) => {
+      assert.ok(err instanceof engine.ParseError);
+      assert.equal(err.file, "lhs");
+      assert.equal(err.line, 2);
+      assert.equal(err.list.length, 200);
+      return true;
+    },
+  );
+  for (const len of [201, 2_000_000]) {
+    const badName = "n".repeat(len);
+    assert.throws(
+      () => engine.generate({ lhs: `${badName}\n  [${badName}]`, rhs: `[${badName}]` }, { rng: engine.mulberry32(1) }),
+      (err) => {
+        assert.ok(err instanceof engine.ParseError, `expected ParseError, got ${err && err.constructor.name}`);
+        assert.ok(err.message.includes("list header too long"), `message should name the construct: ${err.message}`);
+        assert.ok(err.message.length <= 4200, `message length ${err.message.length} must be bounded`);
+        assert.ok(!err.list || err.list.length <= 250, `err.list length ${err.list && err.list.length} must be bounded`);
+        return true;
+      },
+    );
+  }
+});
+
+test("loadText throwing a 2MB message -> LoadError with bounded message", () => {
   const loadText = () => {
     throw new Error("E".repeat(2_000_000));
   };
@@ -175,25 +226,10 @@ test("M9: loadText throwing a 2MB message -> LoadError with bounded message", ()
   );
 });
 
-test("M10: simulated include page write stays bounded for a 3MB list header", () => {
-  // Mirrors the include's catch block (capText at 80 for fields, 4096 for the message).
-  const capText = (value, max = 80) => {
-    const s = String(value);
-    return s.length > max ? `${s.slice(0, max)}… (${s.length} chars total)` : s;
-  };
-  const name = "h".repeat(3_000_000);
-  let pageWrite = null;
-  try {
-    engine.generate({ lhs: `${name}\n  x`, rhs: "y" }, { rng: engine.mulberry32(1) });
-  } catch (err) {
-    const loc = [];
-    if (err.file) loc.push(capText(err.file));
-    if (err.list) loc.push(`list ${capText(err.list)}`);
-    if (err.line != null) loc.push(`line ${err.line}`);
-    const where = loc.length > 0 ? ` at ${loc.join(" ")}` : "";
-    const rawMessage = err.message ? String(err.message) : String(err);
-    pageWrite = `${err.name}: ${capText(rawMessage, 4096)}${where}`;
-  }
-  assert.ok(pageWrite !== null, "expected a typed error");
-  assert.ok(pageWrite.length <= 4300, `simulated page write ${pageWrite.length} chars must stay bounded (raw write would be ~3MB)`);
+test("joinItems respects MAX_OUTPUT_CHARS budget", () => {
+  const big = "x".repeat(600_000);
+  assert.throws(
+    () => engine.generate({ lhs: `a\n  ${big}\n  ${big}\n`, rhs: "[a.selectUnique(2).joinItems('-')]" }, { rng: engine.mulberry32(1) }),
+    (err) => err instanceof engine.RenderBudgetExceeded,
+  );
 });

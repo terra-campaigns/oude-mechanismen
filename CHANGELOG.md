@@ -11,7 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Local perchance-style generator engine — Design 008 (`#134`)**: new dependency-free ES module `js/oude-generator.mjs` (`parseLists`, `generate({lhs, rhs}, {rng, loadText})`, typed errors `ParseError`/`UndefinedReference`/`CircularImport`/`CycleError`/`RenderBudgetExceeded`/`LoadError`, fail-closed perchance subset with Walker-alias weighted draws, seeded `mulberry32`, depth limit 64, and incremental 10k-expansion/1 MB budgets); new safe Jekyll generator `jekyll/_plugins/generator_emitter.rb` shipping `/assets/oude/*.js` and per-generator JSON built from the allowlisted `systems/generators/**` only (hidden/underscore segments skipped, symlinks rejected with `File.realpath` containment, `{import:...}` resolved at build time via `JSON.generate`); new `jekyll/_includes/generator.html` Liquid include rendering generators in-page with a re-roll button, `textContent`-only output after the `<br>`/formatting-tag pre-pass, and `#seed=` support; `node --test` vector suite plus a CI grep guarding `js/` and `jekyll/_includes/` against DOM injection sinks.
+- **Local perchance-style generator engine — Design 008 (`#134`)**:
+  - Added `js/oude-generator.mjs`, a dependency-free ES module (`parseLists`, `generate({lhs, rhs}, {rng, loadText})`, typed errors, fail-closed perchance subset, Walker-alias weighted draws, seeded `mulberry32`, depth limit 64, and incremental 10k-expansion/1 MiB budgets).
+  - Added the safe Jekyll plugin `jekyll/_plugins/generator_emitter.rb` shipping `/assets/oude/*.js` and per-generator JSON from allowlisted `systems/generators/**` only (hidden/underscore segments skipped, symlinks rejected with `File.realpath` containment, `{import:...}` bundled via `JSON.generate`), and excluded `systems/generators/` from Tier 1 `catalog.json` indexing in `data_extractor.rb`.
+  - Added `jekyll/_includes/generator.html` for in-page rendering with a re-roll button, `textContent`-only output after the `<br>`/formatting-tag pre-pass, and `#seed=` support, plus `node --test` vector tests and a CI DOM-sink grep guard.
 
 ## [0.10.0] - 2026-11-27
 

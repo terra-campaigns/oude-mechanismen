@@ -95,52 +95,69 @@ class JekyllHeadlessTest < Minitest::Test
       require "tmpdir"
       require "fileutils"
       ge = OudeMechanismen::GeneratorEmitter
-      # parse_blocks fails closed, matching the JS engine's parser
-      ["x\\n\\ty\\n", "  y\\nx\\n  z\\n", "{bad}\\nx\\n  y\\n"].each do |text|
-        begin
-          ge.parse_blocks(text)
-          abort "parse_blocks accepted malformed input: " + text.inspect
-        rescue RuntimeError
-          nil # expected: typed, loud rejection
-        end
-      end
-      blocks = ge.parse_blocks("{import:shared}\\nsample\\n  [shared.thing] unit\\n")
-      abort "valid LHS rejected" unless blocks.length == 2
-      # list-header length cap matches the JS engine: 200 accepted, 201 rejected
-      n200 = "n" * 200
-      n201 = "n" * 201
-      abort "200-char header rejected" unless ge.parse_blocks("\#{n200}\\n  x\\n").length == 1
-      begin
-        ge.parse_blocks("\#{n201}\\n  x\\n")
-        abort "201-char header accepted"
-      rescue RuntimeError => e
-        abort "wrong header-cap error: \#{e.message}" unless e.message.include?("list header too long")
-      end
-      # resolve_blocks caps deep {import:...} chains with a StandardError,
-      # never a SystemStackError
+
       Dir.mktmpdir do |dir|
+        # Absent systems/generators/ is a quiet no-op (no ERROR logged).
+        logged_err = []
+        Jekyll = Module.new unless defined?(Jekyll)
+        unless Jekyll.respond_to?(:logger)
+          logger = Object.new
+          logger.define_singleton_method(:error) { |*a| logged_err << a.join(" ") }
+          logger.define_singleton_method(:warn) { |*_| nil }
+          Jekyll.define_singleton_method(:logger) { logger }
+        end
+        files = ge.scan_generator_files(dir)
+        abort "missing dir should yield empty scan" unless files.empty?
+        abort "missing dir logged ERROR: \#{logged_err.inspect}" unless logged_err.empty?
+
         src = File.join(dir, "vault")
         gen = File.join(src, "systems", "generators")
         FileUtils.mkdir_p(gen)
+
+        # Intermediate symlinked subdir inside systems/generators/ is rejected.
+        hidden = File.join(gen, "_secret")
+        FileUtils.mkdir_p(hidden)
+        File.write(File.join(hidden, "x_lhs.md"), "s\\n  leaked\\n")
+        File.symlink(hidden, File.join(gen, "sub"))
+        abort "intermediate symlink must not be readable" unless ge.safe_read(src, File.join(gen, "sub", "x_lhs.md")).nil?
+
+        # Diamond imports deduplicate cleanly and preserve LHS verbatim.
+        File.write(File.join(gen, "shared.md"), "v\\n  ok\\n")
+        File.write(File.join(gen, "a_lhs.md"), "{import:shared}\\nx\\n  [shared.v]\\n")
+        File.write(File.join(gen, "b_lhs.md"), "{import:shared}\\ny\\n  [shared.v]\\n")
+        imports = ge.collect_imports("{import:a}\\n{import:b}\\nmain\\n  [a.x]\\n", src, [File.join(gen, "main_lhs.md")])
+        abort "missing diamond imports: \#{imports.keys.inspect}" unless imports.keys.sort == %w[a b shared]
+
+        # Deep {import:...} chain raises a StandardError instead of SystemStackError.
         200.times { |i| File.write(File.join(gen, "c\#{i}_lhs.md"), i < 199 ? "{import:c\#{i + 1}}\\nl\\n  x\\n" : "l\\n  x\\n") }
-        top = File.join(gen, "top_lhs.md")
-        File.write(top, "{import:c0}\\nmain\\n  [c0.l]\\n")
         begin
-          ge.render_blocks(ge.resolve_blocks(ge.parse_blocks(File.read(top)), src, [File.realpath(top)], nil))
+          ge.collect_imports("{import:c0}\\n", src, [File.join(gen, "top_lhs.md")])
           abort "deep import chain was not capped"
         rescue RuntimeError => e
           abort "wrong cap error: \#{e.class}: \#{e.message}" unless e.message.include?("import chain deeper than")
         end
       end
+
+      # DataExtractor must never index systems/generators/ symlinks into catalog.json.
+      Dir.mktmpdir do |dir|
+        FileUtils.mkdir_p(File.join(dir, "_gm-materials"))
+        FileUtils.mkdir_p(File.join(dir, "systems", "generators"))
+        File.write(File.join(dir, "_gm-materials", "secret_lhs.md"), "---\\ntitle: Secret\\n---\\nleaked\\n")
+        File.symlink(File.join(dir, "_gm-materials", "secret_lhs.md"), File.join(dir, "systems", "generators", "evil_lhs.md"))
+        res = OudeMechanismen::DataExtractor.extract(dir, write_catalog: false)
+        paths = res[:catalog]["entries"].map { |e| e["path"] }
+        abort "DataExtractor indexed systems/generators symlink: \#{paths.inspect}" if paths.any? { |p| p.start_with?("systems/generators/") }
+      end
       puts "OK"
     RUBY
-    assert status.success?, "emitter guard test failed:\n\#{out}\n\#{err}"
+    assert status.success?, "emitter guard test failed:\n#{out}\n#{err}"
     assert_includes out, "OK"
   end
 
   def test_headless_build_with_installed_gem
     out, err, status = Open3.capture3(isolated_env, RbConfig.ruby, @jekyll_exe, "build", chdir: @vault)
     assert status.success?, "headless jekyll build with the installed gem failed:\n#{out}\n#{err}"
+    refute_includes out + err, "ERROR", "vault without systems/generators must not log an ERROR"
     site = File.join(@vault, "_site")
 
     index = File.read(File.join(site, "index.html"), encoding: "utf-8")

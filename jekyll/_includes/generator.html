@@ -36,20 +36,16 @@
 <script type="module">
   const generatorName = {{ generator_name | jsonify }};
   const generatorSeq = {{ generator_seq | default: "0" | jsonify }};
-  const generatorBase = {{ site.baseurl | default: "" | jsonify }};
+  const generatorBase = String({{ site.baseurl | default: "" | jsonify }}).replace(/\/+$/, "");
   const output = document.getElementById(`oude-generator-output-${generatorName}-${generatorSeq}`);
   const button = document.getElementById(`oude-generator-reroll-${generatorName}-${generatorSeq}`);
   const engineUrl = `${generatorBase}/assets/oude/oude-generator.js`;
   const dataUrl = `${generatorBase}/assets/oude/generators/${encodeURIComponent(generatorName)}.json`;
 
-  // Caps echoed text (80 chars + total-length suffix) before any write.
-  function capText(value, max = 80) {
-    const s = String(value);
-    return s.length > max ? `${s.slice(0, max)}… (${s.length} chars total)` : s;
-  }
-
   function showFallback(message) {
-    output.textContent = capText(message, 4096);
+    const s = String(message);
+    output.textContent = s.length > 4096 ? `${s.slice(0, 4096)}… (${s.length} chars total)` : s;
+    button.disabled = true;
   }
 
   // Pre-pass owned by this module script: <br> becomes a newline and the
@@ -84,20 +80,25 @@
       showFallback(`Could not load generator "${generatorName}": ${err && err.message ? err.message : err}`);
       return;
     }
+    const imports = data && data.imports ? data.imports : {};
+    const loadText = (spec) => (Object.prototype.hasOwnProperty.call(imports, spec) ? imports[spec] : null);
     const rng = engine.mulberry32(seed);
     const render = () => {
       try {
-        const result = engine.generate({ lhs: data.lhs, rhs: data.rhs }, { rng, file: `${generatorName}_lhs.md` });
+        const result = engine.generate(
+          { lhs: data.lhs, rhs: data.rhs },
+          { rng, file: `${generatorName}_lhs.md`, rhsFile: `${generatorName}_rhs.md`, loadText },
+        );
         output.textContent = `${toPlainText(result)}\nseed: ${seed}`;
       } catch (err) {
         const loc = [];
-        if (err && err.file) loc.push(capText(err.file));
-        if (err && err.list) loc.push(`list ${capText(err.list)}`);
+        if (err && err.file) loc.push(err.file);
+        if (err && err.list) loc.push(`list ${err.list}`);
         if (err && err.line != null) loc.push(`line ${err.line}`);
         const where = loc.length > 0 ? ` at ${loc.join(" ")}` : "";
-        // Defense in depth: cap echoed error text before the textContent write.
+        // Defence in depth: cap echoed error text before the textContent write.
         const rawMessage = err && err.message ? String(err.message) : String(err);
-        const message = capText(rawMessage, 4096);
+        const message = rawMessage.length > 4096 ? `${rawMessage.slice(0, 4096)}… (${rawMessage.length} chars total)` : rawMessage;
         output.textContent = `${err && err.name ? err.name : "Error"}: ${message}${where}`;
       }
     };
@@ -108,5 +109,5 @@
   boot();
 </script>
 {% else %}
-<p class="oude-generator-invalid">generator.html: invalid name {{ generator_name | escape }}; expected a name matching ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$</p>
+<p class="oude-generator-invalid">generator.html: invalid name{% if generator_name != "" %} {{ generator_name | escape }}{% endif %}; expected a name matching ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$</p>
 {% endif %}
