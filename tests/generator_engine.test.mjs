@@ -109,6 +109,11 @@ test("generate requires a host-injected rng", () => {
   );
 });
 
+test("dice draw clamps to hi when the host rng violates the [0,1) contract", () => {
+  const out = engine.generate({ lhs: "x\n  y", rhs: "{1-6}" }, { rng: () => 1.0 });
+  assert.equal(out, "6");
+});
+
 test("deep expression parens raise typed ParseError with bounded message", () => {
   const rhs = `[${"(".repeat(200)}1${")".repeat(200)}]`;
   assert.throws(

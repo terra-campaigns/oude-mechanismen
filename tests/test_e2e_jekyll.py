@@ -48,6 +48,7 @@ def _write_fixture_vault(vault: Path) -> None:
                 "exclude:",
                 '  - ".agents"',
                 '  - "_gm-materials"',
+                '  - "systems/generators"',
                 '  - "Gemfile"',
                 '  - "Gemfile.lock"',
                 '  - "vendor"',
@@ -230,8 +231,12 @@ class TestE2EJekyllBuild(unittest.TestCase):
             self.assertEqual(emitted, [], "a symlinked allowlist root must not emit any generator JSON")
             # The engine module itself still ships from the gem.
             self.assertTrue((self.vault / "_site" / "assets" / "oude" / "oude-generator.js").is_file())
-            # No Tier-2 content leaks into the emitted assets.
-            for asset in (self.vault / "_site" / "assets").rglob("*"):
+            # No Tier-2 content leaks anywhere into the published site: Jekyll core
+            # copies non-excluded files, so the fixture excludes systems/generators
+            # and this scan covers all of _site, not just the emitted assets.
+            site = self.vault / "_site"
+            self.assertFalse((site / "systems" / "generators").exists(), "raw systems/generators must not be published")
+            for asset in site.rglob("*"):
                 if asset.is_file():
                     self.assertNotIn("leaked", asset.read_text(encoding="utf-8", errors="ignore"))
         finally:

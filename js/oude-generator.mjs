@@ -380,7 +380,7 @@ function evalBraces(inner, ctx) {
     if (lo > hi) {
       throw renderError(ctx, `reversed dice range {${truncate(inner.trim(), MAX_SNIPPET_CHARS)}}: ${lo} is greater than ${hi}`, "dice range");
     }
-    return String(lo + Math.floor(ctx.rng() * (hi - lo + 1)));
+    return String(lo + Math.min(hi - lo, Math.floor(ctx.rng() * (hi - lo + 1))));
   }
   const parts = splitTop(inner, "|", false);
   if (parts.length > 1) {
