@@ -121,6 +121,19 @@ class TestCleanVault(LintWikiTestCase):
         self.assertEqual(payload["summary"]["total"], 0)
 
 
+class TestGeneratorsExcluded(LintWikiTestCase):
+    def test_generator_pair_under_systems_generators_is_not_tier1(self):
+        """Design 008 (#134): generator LHS/RHS files are engine input, never linted as notes."""
+        self._write("systems/generators/sample_lhs.md", "sample\n  [shared.thing] unit\n")
+        self._write("systems/generators/sample_rhs.md", "Dossier: [sample]!\n")
+        report = lint_wiki.lint_wiki(self.root)
+        self.assertFalse(
+            any("systems/generators" in f.file for f in report.findings),
+            f"generator files must not produce lint findings: {report.findings}",
+        )
+        rc, out = self._run_main(["--root", str(self.root)])
+        self.assertEqual(rc, 0, out)
+
 class TestDeadLinks(LintWikiTestCase):
     def test_dead_link_is_fail_with_line_number(self):
         self._write(

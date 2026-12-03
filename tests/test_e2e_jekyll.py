@@ -215,7 +215,7 @@ class TestE2EJekyllBuild(unittest.TestCase):
     def test_6_symlinked_generators_root_emits_nothing(self):
         """A symlinked systems/generators root (e.g. -> ../_gm-materials) must emit no generator assets."""
         generators = self.vault / "systems" / "generators"
-        backup = self.vault / "systems" / "generators_real"
+        backup = self.vault / "systems" / "_generators_real"
         generators.rename(backup)
         os.symlink("../_gm-materials", generators)
         try:
