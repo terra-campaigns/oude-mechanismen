@@ -2000,6 +2000,7 @@ class TestSkillHygieneInvariants(unittest.TestCase):
         "scribe-session",
         "weave-threads",
     )
+    NON_SHELL_OUT_SKILLS = ("review-style",)
 
     def test_skills_have_no_legacy_fallbacks_or_invalid_agy_rules(self):
         """Ensure skills and docs omit legacy script fallbacks and invalid agy rule syntax."""
@@ -2029,7 +2030,7 @@ class TestSkillHygieneInvariants(unittest.TestCase):
     def test_shell_out_skills_share_identical_sandbox_note(self):
         """Verify exactly the ten shell-out skills end with the identical Sandboxed Terminals note."""
         discovered = {p.parent.name for p in (REPO_ROOT / "skills").glob("*/SKILL.md")}
-        self.assertEqual(discovered, set(self.SHELL_OUT_SKILLS) | {"review-style"})
+        self.assertEqual(discovered, set(self.SHELL_OUT_SKILLS) | set(self.NON_SHELL_OUT_SKILLS))
         notes = {}
         for name in self.SHELL_OUT_SKILLS:
             skill_path = REPO_ROOT / "skills" / name / "SKILL.md"
@@ -2043,8 +2044,9 @@ class TestSkillHygieneInvariants(unittest.TestCase):
         unique_notes = set(notes.values())
         self.assertEqual(len(unique_notes), 1, f"Sandbox note diverged across skills: {sorted(notes)}")
 
-        review_style = (REPO_ROOT / "skills" / "review-style" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertNotIn("## Sandboxed Terminals", review_style)
+        for name in self.NON_SHELL_OUT_SKILLS:
+            non_shell_skill = (REPO_ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            self.assertNotIn("## Sandboxed Terminals", non_shell_skill, f"{name}/SKILL.md should not carry ## Sandboxed Terminals")
 
 
 if __name__ == "__main__":
