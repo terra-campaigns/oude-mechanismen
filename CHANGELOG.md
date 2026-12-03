@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Local perchance-style generator engine — Design 008 (`#134`)**:
+  - Added `js/oude-generator.mjs`, a dependency-free ES module (`parseLists`, `generate({lhs, rhs}, {rng, loadText})`, typed errors, fail-closed perchance subset, Walker-alias weighted draws, seeded `mulberry32`, depth limit 64, and incremental 10k-expansion/1 MiB budgets).
+  - Added the safe Jekyll plugin `jekyll/_plugins/generator_emitter.rb` shipping `/assets/oude/*.js` and per-generator JSON from allowlisted `systems/generators/**` only (hidden/underscore segments skipped, symlinks rejected with `File.realpath` containment, `{import:...}` bundled via `JSON.generate`), and excluded `systems/generators/` from Tier 1 `catalog.json` indexing in `data_extractor.rb`.
+  - Added `jekyll/_includes/generator.html` for in-page rendering with a re-roll button, `textContent`-only output after the `<br>`/formatting-tag pre-pass, and `#seed=` support, plus `node --test` vector tests and a CI DOM-sink grep guard.
+  - Scaffolded and existing vaults keep `systems/generators/` out of the published site and Tier 1 indexing: added the `_config.yml` exclude to `templates/jekyll/_config.yml.template`, `systems/generators` to `templates/tier1_sources.yml.template` `exclude_paths`, and mirrored the exclusion in `scripts/lint_wiki.py` and `scripts/tier2.py` defaults (matching the hardcoded `data_extractor.rb` filter).
+
 ## [0.10.0] - 2026-11-27
 
 ### Added

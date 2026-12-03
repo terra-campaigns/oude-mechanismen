@@ -59,11 +59,13 @@ class JekyllHeadlessTest < Minitest::Test
   def test_gem_archive_bundles_engine_assets
     contents = Gem::Package.new(@gem_file).contents
     %w[
-      lib/oude-mechanismen.rb
       lib/oude_mechanismen.rb
       lib/oude_mechanismen/version.rb
+      js/oude-generator.mjs
       jekyll/_plugins/data_extractor.rb
+      jekyll/_plugins/generator_emitter.rb
       jekyll/_includes/connected_to.html
+      jekyll/_includes/generator.html
       jekyll/_includes/header_chapter.md
       jekyll/_includes/header_directories.md
       jekyll/_includes/image_gallery.html
@@ -78,6 +80,7 @@ class JekyllHeadlessTest < Minitest::Test
     out, err, status = Open3.capture3(isolated_env, RbConfig.ruby, "-e", <<~RUBY)
       require "oude-mechanismen"
       abort "data extractor plugin not loaded" unless defined?(Jekyll::DataExtractorGenerator)
+      abort "generator emitter plugin not loaded" unless defined?(Jekyll::GeneratorEmitter)
       abort "includes path outside scratch GEM_HOME" unless OudeMechanismen::INCLUDES_PATH.start_with?(#{@gem_home.dump})
       abort "bundled includes missing" unless Dir.exist?(OudeMechanismen::INCLUDES_PATH)
       puts OudeMechanismen::VERSION
@@ -86,9 +89,75 @@ class JekyllHeadlessTest < Minitest::Test
     assert_equal VERSION, out.strip
   end
 
+  def test_generator_emitter_guards_are_typed_and_fail_closed
+    out, err, status = Open3.capture3(isolated_env, RbConfig.ruby, "-e", <<~RUBY)
+      require "oude-mechanismen"
+      require "tmpdir"
+      require "fileutils"
+      ge = OudeMechanismen::GeneratorEmitter
+
+      Dir.mktmpdir do |dir|
+        # Absent systems/generators/ is a quiet no-op (no ERROR logged).
+        logged_err = []
+        Jekyll = Module.new unless defined?(Jekyll)
+        unless Jekyll.respond_to?(:logger)
+          logger = Object.new
+          logger.define_singleton_method(:error) { |*a| logged_err << a.join(" ") }
+          logger.define_singleton_method(:warn) { |*_| nil }
+          Jekyll.define_singleton_method(:logger) { logger }
+        end
+        files = ge.scan_generator_files(dir)
+        abort "missing dir should yield empty scan" unless files.empty?
+        abort "missing dir logged ERROR: \#{logged_err.inspect}" unless logged_err.empty?
+
+        src = File.join(dir, "vault")
+        gen = File.join(src, "systems", "generators")
+        FileUtils.mkdir_p(gen)
+
+        # Intermediate symlinked subdir inside systems/generators/ is rejected.
+        hidden = File.join(gen, "_secret")
+        FileUtils.mkdir_p(hidden)
+        File.write(File.join(hidden, "x_lhs.md"), "s\\n  leaked\\n")
+        File.symlink(hidden, File.join(gen, "sub"))
+        abort "intermediate symlink must not be readable" unless ge.safe_read(src, File.join(gen, "sub", "x_lhs.md")).nil?
+
+        # Diamond imports deduplicate cleanly and preserve LHS verbatim.
+        File.write(File.join(gen, "shared.md"), "v\\n  ok\\n")
+        File.write(File.join(gen, "a_lhs.md"), "{import:shared}\\nx\\n  [shared.v]\\n")
+        File.write(File.join(gen, "b_lhs.md"), "{import:shared}\\ny\\n  [shared.v]\\n")
+        imports = ge.collect_imports("{import:a}\\n{import:b}\\nmain\\n  [a.x]\\n", src, [File.join(gen, "main_lhs.md")])
+        abort "missing diamond imports: \#{imports.keys.inspect}" unless imports.keys.sort == %w[a b shared]
+
+        # Deep {import:...} chain raises a StandardError instead of SystemStackError.
+        200.times { |i| File.write(File.join(gen, "c\#{i}_lhs.md"), i < 199 ? "{import:c\#{i + 1}}\\nl\\n  x\\n" : "l\\n  x\\n") }
+        begin
+          ge.collect_imports("{import:c0}\\n", src, [File.join(gen, "top_lhs.md")])
+          abort "deep import chain was not capped"
+        rescue RuntimeError => e
+          abort "wrong cap error: \#{e.class}: \#{e.message}" unless e.message.include?("import chain deeper than")
+        end
+      end
+
+      # DataExtractor must never index systems/generators/ symlinks into catalog.json.
+      Dir.mktmpdir do |dir|
+        FileUtils.mkdir_p(File.join(dir, "_gm-materials"))
+        FileUtils.mkdir_p(File.join(dir, "systems", "generators"))
+        File.write(File.join(dir, "_gm-materials", "secret_lhs.md"), "---\\ntitle: Secret\\n---\\nleaked\\n")
+        File.symlink(File.join(dir, "_gm-materials", "secret_lhs.md"), File.join(dir, "systems", "generators", "evil_lhs.md"))
+        res = OudeMechanismen::DataExtractor.extract(dir, write_catalog: false)
+        paths = res[:catalog]["entries"].map { |e| e["path"] }
+        abort "DataExtractor indexed systems/generators symlink: \#{paths.inspect}" if paths.any? { |p| p.start_with?("systems/generators/") }
+      end
+      puts "OK"
+    RUBY
+    assert status.success?, "emitter guard test failed:\n#{out}\n#{err}"
+    assert_includes out, "OK"
+  end
+
   def test_headless_build_with_installed_gem
     out, err, status = Open3.capture3(isolated_env, RbConfig.ruby, @jekyll_exe, "build", chdir: @vault)
     assert status.success?, "headless jekyll build with the installed gem failed:\n#{out}\n#{err}"
+    refute_includes out + err, "ERROR", "vault without systems/generators must not log an ERROR"
     site = File.join(@vault, "_site")
 
     index = File.read(File.join(site, "index.html"), encoding: "utf-8")

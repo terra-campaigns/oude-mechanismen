@@ -40,7 +40,8 @@ module OudeMechanismen
             f.start_with?(".git/") ||
             f.start_with?("_plugins/") ||
             f.start_with?(".agents/") ||
-            f.start_with?("_gm-materials/")
+            f.start_with?("_gm-materials/") ||
+            f.start_with?("systems/generators/")
         end
 
         # Index the rolling glossary (Tier 2 add-on indexed for progressive retrieval)
