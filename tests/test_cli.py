@@ -2012,8 +2012,15 @@ class TestSkillHygieneInvariants(unittest.TestCase):
         doc_paths = sorted((REPO_ROOT / "skills").glob("*/SKILL.md")) + [
             REPO_ROOT / "README.md",
             REPO_ROOT / "docs" / "MIGRATION_GUIDE.md",
+            REPO_ROOT / "CHANGELOG.md",
         ]
-        agy_forbidden = ("allowNonWorkspaceAccess", "command(oude *)", "unsandboxed(oude *)", "command(regex:oude .*)")
+        agy_forbidden = (
+            "allowNonWorkspaceAccess",
+            "command(oude *)",
+            "unsandboxed(oude *)",
+            "command(regex:oude .*)",
+            "unsandboxed(regex:oude .*)",
+        )
         for doc_path in doc_paths:
             text = doc_path.read_text(encoding="utf-8")
             for needle in agy_forbidden:
@@ -2038,40 +2045,6 @@ class TestSkillHygieneInvariants(unittest.TestCase):
 
         review_style = (REPO_ROOT / "skills" / "review-style" / "SKILL.md").read_text(encoding="utf-8")
         self.assertNotIn("## Sandboxed Terminals", review_style)
-
-    def test_modified_docs_obey_heading_blank_line_rule(self):
-        """Check Markdown headings outside code fences are followed by a blank line (mirrors the CI file list)."""
-        doc_paths = sorted(
-            set((REPO_ROOT / "skills").glob("*/SKILL.md"))
-            | {REPO_ROOT / "README.md", REPO_ROOT / "CHANGELOG.md", REPO_ROOT / "AGENTS.md"}
-            | set((REPO_ROOT / "templates").glob("*.md.template"))
-            | set((REPO_ROOT / "templates" / "jekyll").glob("*.md.template"))
-            | set((REPO_ROOT / "docs").glob("**/*.md"))
-        )
-        for doc_path in doc_paths:
-            lines = doc_path.read_text(encoding="utf-8").splitlines()
-            start = 0
-            if lines and lines[0].strip() == "---":
-                for idx in range(1, len(lines)):
-                    if lines[idx].strip() == "---":
-                        start = idx + 1
-                        break
-            fence = ""
-            for idx in range(start, len(lines)):
-                line = lines[idx]
-                if not fence:
-                    opened = re.match(r"^\s*(`{3,}|~{3,})", line)
-                    if opened:
-                        fence = opened.group(1)
-                        continue
-                    if re.match(r"^#{1,6}\s", line) and idx + 1 < len(lines):
-                        self.assertEqual(
-                            lines[idx + 1],
-                            "",
-                            f"Missing blank line after heading at {doc_path}:{idx + 1}",
-                        )
-                elif re.match(r"^\s*" + fence[0] + "{%d,}\\s*$" % len(fence), line):
-                    fence = ""
 
 
 if __name__ == "__main__":
