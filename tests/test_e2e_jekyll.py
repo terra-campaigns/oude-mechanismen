@@ -47,11 +47,12 @@ def _write_fixture_vault(vault: Path) -> None:
                 "  - oude-mechanismen",
                 "exclude:",
                 '  - ".agents"',
+                '  - "_gm-materials"',
+                '  - "systems/generators"',
                 '  - "Gemfile"',
                 '  - "Gemfile.lock"',
                 '  - "vendor"',
                 '  - ".bundle"',
-                "",
             ]
         ),
         encoding="utf-8",
@@ -75,6 +76,26 @@ def _write_fixture_vault(vault: Path) -> None:
         f'gem "oude-mechanismen", path: {json.dumps(str(REPO_ROOT))}\n'
     )
     (vault / "Gemfile").write_text(gemfile, encoding="utf-8")
+
+    # Sample generator page and systems/generators/ pair (issue #134, design 008).
+    (vault / "generators.md").write_text(
+        '---\ntitle: Generators\n---\n\n# Generators\n\n{% include generator.html name="sample" %}\n',
+        encoding="utf-8",
+    )
+    generators = vault / "systems" / "generators"
+    generators.mkdir(parents=True)
+    (generators / "shared_lhs.md").write_text("thing\n  alpha\n  beta\n", encoding="utf-8")
+    (generators / "sample_lhs.md").write_text(
+        "{import:shared}\nsample\n  [shared.thing] unit\n",
+        encoding="utf-8",
+    )
+    (generators / "sample_rhs.md").write_text("Dossier: [sample]!\n", encoding="utf-8")
+    # A symlink into a fake _gm-materials/ must never be emitted as a generator.
+    gm = vault / "_gm-materials"
+    gm.mkdir()
+    (gm / "secret_lhs.md").write_text("secret\n  leaked\n", encoding="utf-8")
+    os.symlink(gm / "secret_lhs.md", generators / "evil_lhs.md")
+    (generators / "evil_rhs.md").write_text("[evil]\n", encoding="utf-8")
 
 
 def _run(cmd, cwd: Path, env_extra: dict, timeout: int = 600) -> subprocess.CompletedProcess:
@@ -129,6 +150,10 @@ class TestE2EJekyllBuild(unittest.TestCase):
         by_path = {entry["path"]: entry for entry in catalog["entries"]}
         self.assertEqual(by_path["directory/alpha.md"]["id"], "alpha")
         self.assertIsNone(by_path["campaigns/session-001.md"]["id"])
+        self.assertFalse(
+            any(p.startswith("systems/generators/") for p in paths),
+            f"generator files/symlinks must never enter catalog.json: {paths}",
+        )
 
     def test_3_monolithic_all_content_html_not_generated(self):
         """Regression guard for #25/#35: no /all-content.html unless the vault ships its own."""
@@ -159,6 +184,64 @@ class TestE2EJekyllBuild(unittest.TestCase):
             )
         finally:
             override.unlink(missing_ok=True)
+
+    def test_5_generator_engine_assets_emitted(self):
+        """Design 008 (#134): the emitter ships the engine module and generator JSON."""
+        self.assertEqual(self.build.returncode, 0, self.build.stderr[-2000:])
+        site = self.vault / "_site"
+        engine_js = site / "assets" / "oude" / "oude-generator.js"
+        self.assertTrue(engine_js.is_file(), "emitter must ship /assets/oude/oude-generator.js")
+        self.assertGreater(engine_js.stat().st_size, 0)
+
+        generators_dir = site / "assets" / "oude" / "generators"
+        self.assertTrue(generators_dir.is_dir(), "emitter must ship /assets/oude/generators/")
+        emitted = sorted(p.name for p in generators_dir.iterdir())
+        self.assertEqual(emitted, ["sample.json"], "only the allowlisted sample generator may be emitted")
+        data = json.loads((generators_dir / "sample.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["name"], "sample")
+        self.assertIn("sample", data["lhs"])
+        self.assertIn("shared", data["imports"])
+        self.assertIn("thing", data["imports"]["shared"])
+        self.assertIn("[sample]", data["rhs"])
+
+        self.assertFalse(
+            (generators_dir / "evil.json").exists(),
+            "a symlink into _gm-materials/ must never be emitted as a generator",
+        )
+        page = (site / "generators.html").read_text(encoding="utf-8")
+        self.assertIn("oude-generator-output-sample", page)
+        self.assertIn("assets/oude/oude-generator.js", page)
+
+    def test_6_symlinked_generators_root_emits_nothing(self):
+        """A symlinked systems/generators root (e.g. -> ../_gm-materials) must emit no generator assets."""
+        generators = self.vault / "systems" / "generators"
+        backup = self.vault / "systems" / "_generators_real"
+        generators.rename(backup)
+        os.symlink("../_gm-materials", generators)
+        try:
+            result = _run(
+                ["bundle", "exec", "jekyll", "build"],
+                cwd=self.vault,
+                env_extra=self.bundle_env,
+                timeout=300,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+            gen_dir = self.vault / "_site" / "assets" / "oude" / "generators"
+            emitted = sorted(p.name for p in gen_dir.iterdir()) if gen_dir.is_dir() else []
+            self.assertEqual(emitted, [], "a symlinked allowlist root must not emit any generator JSON")
+            # The engine module itself still ships from the gem.
+            self.assertTrue((self.vault / "_site" / "assets" / "oude" / "oude-generator.js").is_file())
+            # No Tier-2 content leaks anywhere into the published site: Jekyll core
+            # copies non-excluded files, so the fixture excludes systems/generators
+            # and this scan covers all of _site, not just the emitted assets.
+            site = self.vault / "_site"
+            self.assertFalse((site / "systems" / "generators").exists(), "raw systems/generators must not be published")
+            for asset in site.rglob("*"):
+                if asset.is_file():
+                    self.assertNotIn("leaked", asset.read_text(encoding="utf-8", errors="ignore"))
+        finally:
+            generators.unlink()
+            backup.rename(generators)
 
 
 if __name__ == "__main__":

@@ -4,8 +4,8 @@ How the `oude-mechanismen` RubyGem powers a campaign vault's Jekyll site, how to
 
 ## What the gem provides
 
-- **In-memory Jekyll plugins**: `lib/oude_mechanismen.rb` requires `jekyll/_plugins/data_extractor.rb` (Tier 1 catalogue compiler → local gitignored cache `.agents/context/catalog.json`, with `engine_version` stamping). No `_plugins/` directory is ever copied into the vault.
-- **Shared Liquid includes**: a `Jekyll::Hooks.register :site, :after_reset` hook appends the gem's `jekyll/_includes/` to `site.includes_load_paths`, so `connected_to.html`, `image_gallery.html`, and the header includes resolve from the gem. Vault-local `_includes/` still take precedence.
+- **In-memory Jekyll plugins**: `lib/oude_mechanismen.rb` requires `jekyll/_plugins/data_extractor.rb` (Tier 1 catalogue compiler → local gitignored cache `.agents/context/catalog.json`, with `engine_version` stamping) and `jekyll/_plugins/generator_emitter.rb` (emits `/assets/oude/oude-generator.js` and `/assets/oude/generators/<name>.json` for opt-in generators under `systems/generators/`). No `_plugins/` directory is ever copied into the vault.
+- **Shared Liquid includes**: a `Jekyll::Hooks.register :site, :after_reset` hook appends the gem's `jekyll/_includes/` to `site.includes_load_paths`, so `connected_to.html`, `image_gallery.html`, `generator.html`, and the header includes resolve from the gem. Vault-local `_includes/` still take precedence.
 - **Version stamping**: the gem reads the engine `VERSION` file at build time and records it as `engine_version` in the local `catalog.json` cache (not versioned in Git).
 
 ## Installation
@@ -49,6 +49,38 @@ ruby tests/test_dynamic_gem.rb                   # JekyllHeadlessTest: gem build
 - **Art filter presets**: `.agents/context/aesthetics.yml`.
 - **Agent skills & procedural tooling**: the Python CLI and global skills (`oude init`, `oude install-skills`, `oude doctor`, `oude digest`, `oude audit`, …) are distributed separately via `uv` (ADR 002) and registered in `~/.gemini/config/skills.json` — the gem covers only the Jekyll build.
 
+## Local generators (perchance-style, design 008)
+
+The gem also ships a dependency-free, client-side generator engine for [perchance.org](https://perchance.org)-style text generators (`js/oude-generator.mjs`, emitted to `/assets/oude/oude-generator.js` at build time) and the `jekyll/_includes/generator.html` Liquid include. Generator definitions stay in the vault, keeping the engine setting-agnostic.
+
+To opt a page in, create a definition pair under `systems/generators/` — `<name>_lhs.md` holding the list definitions (the LHS) and `<name>_rhs.md` holding the output template (the RHS) — then include the generator on any page:
+
+```liquid
+{% include generator.html name="<name>" %}
+```
+
+A minimal pair — `systems/generators/greeting_lhs.md`:
+
+```text
+greeting
+  hello
+  hi ^2
+```
+
+and `systems/generators/greeting_rhs.md`:
+
+```text
+[ greeting ]!
+```
+
+The build bundles `{import:other}` files referenced in the LHS into `/assets/oude/generators/<name>.json` (one JSON file per generator):
+
+- **Naming & uniqueness**: generator `<name>` must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` and be unique across `systems/generators/**` subdirectories.
+- **Imports**: `{import:other}` resolves `other_lhs.md` or `other.md` (use `other.md` for shared list-only libraries without a standalone `_rhs.md`) under an `other.` namespace prefix; subdirectory paths flatten `/` to `_` (`{import:sub/other}` merges under `sub_other.`).
+- **Seeds & re-rolling**: the block prints `seed: <n>` at the bottom. Clicking **Re-roll** advances the existing RNG stream; loading or reloading the page with `#seed=<n>` replays from that seed.
+- **Styling & build**: target `.oude-generator`, `.oude-generator-output`, `.oude-generator-reroll`, and `.oude-generator-invalid` in `_sass/custom/custom.scss`. Because `generator_emitter.rb` is a gem plugin, it runs in the ADR 001 GitHub Actions `pages.yml` build (not GitHub Pages' built-in Jekyll builder).
+- **Containment**: the emitter only ever reads or emits regular files inside `systems/generators/` — hidden and underscore-prefixed folders are skipped, and symlinks (at root, subdirectory, or file level) are rejected via `File.realpath` containment — so `_gm-materials/` (private Tier 2/3 GM materials — see [AGENTS.md](../AGENTS.md)) can never be emitted as a generator asset or indexed into `catalog.json`. Jekyll core, however, still copies any non-excluded file under the source, so add `systems/generators` to your `_config.yml` `exclude:` list to keep the raw definition files (and any symlinked file inside) out of the published `_site`. See [design 008](designs/008_local_generator_engine.md) for the supported syntax subset and typed error classes.
+
 ## Engine branches: `main` vs `develop`
 
 The engine repository uses a two-branch flow. `main` is release-only and always sits exactly on the latest `vX.Y.Z` tag, so vaults pin the gem `tag:` (and the `uv tool install …@<tag>` CLI) to a release tag on `main`. All unreleased feature and fix work integrates on `develop`, the default base for pull requests; CI runs on both branches. `develop` is promoted to `main` only via a release-cut PR (`VERSION` bump plus a dated `CHANGELOG.md` section), after which the `vX.Y.Z` tag is created.
@@ -87,3 +119,4 @@ Until the gem is published to a registry — the future alternative, which makes
 | `bundle: command not found` on Debian 13 (`trixie`) | Use `bundle3.3` (e.g. `bundle3.3 install && bundle3.3 exec jekyll build`), or create `~/.local/bin/bundle -> /usr/bin/bundle3.3`. |
 | Gem build fails locally | `gem build oude-mechanismen.gemspec` in the engine checkout; CI validates this on every PR. |
 | Dependabot opens an inverted "downgrade" PR for `oude-mechanismen` (e.g. v0.5.3 → v0.4.1) | The gem is git-tag pinned, so Dependabot's git-ref updater mis-sorts tags without a registry. Ensure `.github/dependabot.yml` ignores `oude-mechanismen` (`oude doctor --fix` adds the rule) and bump the `tag:` in the `Gemfile` manually. |
+| Generator shows `Could not load generator "<name>": HTTP 404` or `ParseError` | Verify `systems/generators/<name>_lhs.md` and `<name>_rhs.md` exist with a valid `<name>` (`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`), check the site builds via GitHub Actions `pages.yml`, and read the `file`/`list`/`line` suffix reported in the fallback block for syntax errors. |

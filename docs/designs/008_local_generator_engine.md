@@ -1,7 +1,7 @@
 # Perchance-Style Local Generator Engine for Campaign Vaults
 
 *   **Author:** `efsalvarenga`
-*   **Status:** Proposed
+*   **Status:** Approved (efsalvarenga, 2026-11-29 — PR #133 merged to develop)
 *   **Review Records:** [006_design_008_egm_review.md](../reviews/006_design_008_egm_review.md)
 *   **Date:** 2026-11-28
 

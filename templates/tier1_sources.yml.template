@@ -23,3 +23,5 @@ exclude_paths:
   - _inklings.md
   - _TODO.md
   - _notions.md
+  # Generator definitions are engine input, not Tier 1 canon (mirrors data_extractor.rb).
+  - systems/generators

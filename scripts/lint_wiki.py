@@ -103,6 +103,9 @@ is_excluded = tier2.is_excluded
 
 def _has_skipped_segment(rel_path: Path) -> bool:
     """Return True if any path segment is hidden (dot-prefixed) or an engine/build folder."""
+    posix = rel_path.as_posix()
+    if posix == "systems/generators" or posix.startswith("systems/generators/"):
+        return True  # hardcoded, mirrors jekyll/_plugins/data_extractor.rb
     return any(part.startswith(".") or part in SKIPPED_DIR_SEGMENTS for part in rel_path.parts)
 
 
