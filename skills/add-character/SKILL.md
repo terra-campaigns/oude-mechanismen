@@ -85,7 +85,7 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
 ```
 
 > [!NOTE]
-> The link `[campaign-relationship](<relative_path_to_campaign_index.md>)` inside the comment block is parsed by Jekyll's native `_plugins/data_extractor.rb` to generate cross-link backlinks between the character and the campaign page. Calculate the relative path from the character's file location to the target campaign's `index.md` (e.g. `../../campaigns/UVG24XX/index.md` from `directory/Atles/`).
+> The link `[campaign-relationship](<relative_path_to_campaign_index.md>)` inside the comment block is parsed by the `oude-mechanismen` RubyGem's `data_extractor.rb` plugin to generate cross-link backlinks between the character and the campaign page. Calculate the relative path from the character's file location to the target campaign's `index.md` (e.g. `../../campaigns/UVG24XX/index.md` from `directory/Atles/`).
 
 ## 4. Prose Formatting
 
@@ -119,7 +119,7 @@ After writing the file:
 1. Verify that all internal links resolve to existing files.
 2. Confirm the heading spacing rule (blank line after any markdown headings).
 3. Ensure British English spelling throughout.
-4. Refresh the Tier 1 catalogue: `ruby --disable-gems _plugins/data_extractor.rb`.
+4. Refresh the Tier 1 catalogue: `bundle exec jekyll build`.
 5. Leave the created file unstaged in git for user review.
 6. If working on a dedicated feature branch for PR review, perform local branch cleanup once merged or closed:
    ```bash
@@ -127,3 +127,7 @@ After writing the file:
    git branch -d <feature-branch>
    git fetch --prune
    ```
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.

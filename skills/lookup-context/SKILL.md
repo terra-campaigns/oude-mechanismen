@@ -37,3 +37,7 @@ Perform progressive, token-efficient context lookups across all tiers of campaig
   - **Tier 2 (Agreed Rulings & Table Records):** Structured rulings indexed in `_gm-materials/.cache/tier2.json` (sources in `_gm-materials/rulings/`) or session notes (`_gm-materials/session-summaries/*_session_notes.md`).
   - **Tier 3 (Influence / Possibility):** From reference PDFs, digests (`_gm-materials/digests/`), and unplayed session prep (`_gm-materials/session-preps/`); not canon until adopted by the GM.
 - **Mark Gaps:** If an entity or fact is not found in the indexes, report it clearly as unestablished. Never invent lore or continuity without explicitly marking it as a proposal for the GM.
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.

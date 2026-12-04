@@ -132,6 +132,30 @@ If you already have a Markdown-based Obsidian campaign vault:
 - [Vault Migration Guide](docs/MIGRATION_GUIDE.md) — move an existing vault off Google Drive onto `_gm-materials/` + Obsidian Sync (`drive_dir: .`), re-anchor `references.json`, and validate with `oude doctor` / `oude audit`.
 - [Dynamic Gem Operator Guide](docs/DYNAMIC_GEM.md) — install, configure, customise, and update the `oude-mechanismen` RubyGem that powers the Jekyll build in-memory.
 
+---
+
+## Sandboxed Agent Harnesses (agy)
+
+When an agent runs commands in a sandboxed shell (`agy`, the Antigravity CLI, calling `run_command` with `BypassSandbox: false`), the sandbox `PATH` does not include `~/.local/bin` and the sandbox cannot read `~/.local`, so `oude` (and `bundle`/`uv`) fail with exit `127` and the installed skills under `~/.local/share/oude-mechanismen/` are invisible to shell commands ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). The sandbox otherwise has read/write access to the workspace, artefact/scratch directories, system directories (`/usr`, `/etc`), and `/tmp`, with no network access by default. Capabilities and actor responsibilities differ by operation:
+
+- **Agent runtime fallback (`BypassSandbox: true`):** Re-run the failing `run_command` with `BypassSandbox: true`; outside the sandbox, `~/.local/bin` is on `PATH` and external paths/network are accessible.
+- **Operator in-sandbox setup for workspace-only commands:** For workspace-scoped commands — such as `oude lint`, `oude lint-wiki`, `oude tier2`, `oude audit`, `oude digest` indexing/`--validate`/`--migrate-type`, `oude filter` on local files, and `bundle exec jekyll build` when `~/.local` holds gems — the operator may mount the required `~/.local` subdirectories read-only into the terminal sandbox:
+   - Add `permissions.allow` rules in `~/.gemini/antigravity-cli/settings.json` for each needed subdirectory (`~/.local/bin`, `~/.local/share/uv`, `~/.local/share/oude-mechanismen`, `~/.local/share/bundle`) — for example `read_file(/home/<user>/.local/bin)`, which `agy` maps to a read-only terminal sandbox mount. Do not mount all of `~/.local`: that would also expose `~/.local/share/keyrings/` and `~/.local/state/`.
+   - The sandbox `PATH` still lacks `~/.local/bin`, so have the agent invoke `"$HOME/.local/bin/oude" <command>` by absolute path.
+   - On Debian 13, invoke `/usr/bin/bundle3.3` directly; use `"$HOME/.local/bin/bundle"` only where that symlink exists per the [migration guide](docs/MIGRATION_GUIDE.md#step-5--ensure-gem-consumption-then-validate-exclusions-and-hygiene).
+- **Commands requiring network or out-of-workspace paths:** A read-only `~/.local` mount alone is insufficient for these; run them with `BypassSandbox: true` (or targeted host/path grants limited to the specific paths needed):
+   - Commands touching network/HTTP, local Ollama (`localhost:11434`), Tier 0 (`~/Private/rpg-sessions/<campaign>/`), or external sourcebook PDFs (Pillar 3 in [ADR 003](docs/adr/003_dual_workstation_topology_and_semantic_wiki_ingestion.md)): `oude harvest`, `oude scribe`, `oude transcribe`, `oude benchmark` (Ollama and Tier 0 transcripts), `oude digest --extract`/`--scaffold <pdf>`, `oude filter --input <http-url>`.
+   - Commands touching `~/.gemini/config/`, `~/.whisper-models/`, or a configured non-`.` `drive_dir`: `oude doctor`/`doctor --fix`, `oude init`, `oude install-skills`, `oude audit`/`oude digest` with a non-`.` `drive_dir`.
+- **Optional standing operator allow rules:** In `permissions.allow` inside `~/.gemini/antigravity-cli/settings.json`:
+   - Prefer narrow subcommand-scoped rules — `command(oude lint)`, `command(oude lint-wiki)`, or an anchored subcommand-constrained regex such as `command(regex:^oude (lint|lint-wiki|tier2|audit)$)` — over blanket `command(oude)` or `unsandboxed(oude)`. Anchor regexes with explicit `^...$` (as in the example, and when adapting the pattern to `unsandboxed(regex:...)`): on matchers that do not implicitly anchor, unanchored patterns can substring-match inside chained commands (for example `echo x; oude lint` or `sudo oude lint`).
+   - A catch-all `regex:` pattern matching every `oude` subcommand is no narrower than the blanket rule, so network-capable or mutating subcommands (`harvest`, `doctor --fix`, `init`) only remain gated (requiring approval) under subcommand-scoped rules.
+   - These allow rules match the `PATH`-resolved `oude` (`BypassSandbox: true` runs), not `"$HOME/.local/bin/oude"` absolute-path calls in `BypassSandbox: false` shells.
+   - `command(...)` alone only auto-approves prompts without overriding `BypassSandbox: false`, whereas `unsandboxed(...)` permits unsandboxed execution on accounts where unsandboxed rules are enabled.
+
+The ten shell-out campaign skills carry a concise runtime fallback note in their `## Sandboxed Terminals` section; `review-style` makes no shell calls, so it carries none.
+
+---
+
 ## Updating the Engine
 
 To update the engine across downstream campaign vaults when a new release of `oude-mechanismen` is published:

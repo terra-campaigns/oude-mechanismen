@@ -154,6 +154,7 @@ When adding a new procedural skill to `skills/<skill-name>/`:
 3. **Follow Markdown Spacing Rule**: Always leave an empty blank line immediately following any Markdown heading (`#`, `##`, `###`).
 4. **Delegate Setting Flavour**: Never hardcode setting tropes. Query `AGENTS.md` for tone, calibration examples, and vocabulary.
 5. **Mandatory Pre-Publishing Audit Gate**: Any procedural skill creating or finalising session chronicles (`add-chapter`, `scribe-session`) must integrate the 3-Gate Pre-Publishing Protocol (Gate 1: `scripts/lint_chapter.py`; Gate 2: `review-style`; Gate 3: `scripts/lint_wiki.py` via `oude lint-wiki`, surfaced by the `lint-wiki` skill). To prevent unnecessary LLM token consumption, full 3-Gate execution is strictly reserved for pre-PR drafting and pre-final-review checkpoints, rather than routine intermediate commits. Deterministic Gates 1 and 3 (`scripts/lint_chapter.py`, `scripts/lint_wiki.py`) execute locally with zero token burn.
+6. **Skill Hygiene Registry (`TestSkillHygieneInvariants`)**: `tests/test_cli.py` requires every skill under `skills/*/SKILL.md` to belong to `SHELL_OUT_SKILLS | NON_SHELL_OUT_SKILLS` and every shell-out skill to end with the identical `## Sandboxed Terminals` note. Register new skills in `SHELL_OUT_SKILLS` (and include the shared note) or in `NON_SHELL_OUT_SKILLS` for pure-prompt skills.
 
 ---
 

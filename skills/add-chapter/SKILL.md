@@ -87,7 +87,7 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
 ```
 
 > [!NOTE]
-> The hub/caravan link inside the comment block ensures Jekyll's `_plugins/data_extractor.rb` builds bidirectional links connecting the base/hub/caravan to this session.
+> The hub/caravan link inside the comment block ensures the `oude-mechanismen` RubyGem's `data_extractor.rb` plugin builds bidirectional links connecting the base/hub/caravan to this session.
 
 ## 4. Structure, Prose Formatting & Voice
 
@@ -182,7 +182,7 @@ Run the deterministic chapter linter across the target file:
 oude lint <path_to_chapter.md>
 ```
 
-*(For bilingual files, pass `--bilingual` if not auto-detected; pass `--format json` for agentic consumption; direct script fallback: `python3 scripts/lint_chapter.py <path_to_chapter.md>`).*
+*(For bilingual files, pass `--bilingual` if not auto-detected; pass `--format json` for agentic consumption.)*
 
 - **Verification:**
   - 2 to 4 subheaders (`## Heading`).
@@ -211,8 +211,7 @@ Verify static site cohesion and referenced assets:
   - All internal relative markdown links resolve to existing files on disk.
   - All referenced image assets exist in `imgs/` or gallery paths.
   - Sequential episode numbering and chronological date (`nav_order`) align with campaign timeline.
-  - Tier 1 catalogue compiled cleanly (`ruby --disable-gems _plugins/data_extractor.rb`).
-  - Static site builds without Liquid errors (`bundle exec jekyll build`).
+  - Static site builds without Liquid errors and compiles the Tier 1 catalogue (`.agents/context/catalog.json`) cleanly (`bundle exec jekyll build`).
 - **Pass Criterion:** Zero broken links or missing asset paths.
 
 ### Standardised Pre-Publishing Readiness Scorecard
@@ -234,13 +233,16 @@ No gate may be reported as `PASS` without its underlying verification check havi
 
 After achieving an overall verdict of `READY`:
 
-1. Refresh the Tier 1 catalogue: `ruby --disable-gems _plugins/data_extractor.rb`.
-2. Confirm the Jekyll build succeeds: `bundle exec jekyll build`.
-3. In downstream engineering repositories (`AretePX/*`), commit changes to a dedicated feature branch.
-4. In personal life vaults (`~/Repos/arete`), leave modified files unstaged for manual operator review.
-5. Once a Pull Request is merged or closed, immediately delete the feature branch locally and remotely to prevent branch sprawl:
+1. Refresh the Tier 1 catalogue (`.agents/context/catalog.json`) and confirm the Jekyll build succeeds: `bundle exec jekyll build`.
+2. In downstream engineering repositories (`AretePX/*`), commit changes to a dedicated feature branch.
+3. In personal life vaults (`~/Repos/arete`), leave modified files unstaged for manual operator review.
+4. Once a Pull Request is merged or closed, immediately delete the feature branch locally and remotely to prevent branch sprawl:
    ```bash
    git checkout main && git pull
    git branch -d <feature-branch>
    git fetch --prune
    ```
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.

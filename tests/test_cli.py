@@ -1984,5 +1984,70 @@ class TestDependabotGuard(unittest.TestCase):
         self.assertTrue(cli._dependabot_ignores_engine(template))
         self.assertNotIn("versions:", template)
 
+
+class TestSkillHygieneInvariants(unittest.TestCase):
+    """Guard against legacy script fallbacks, invalid agy rules, and formatting drift."""
+
+    SHELL_OUT_SKILLS = (
+        "add-chapter",
+        "add-character",
+        "crosslink-tiers",
+        "digest-book",
+        "illustrate-entry",
+        "lint-wiki",
+        "lookup-context",
+        "prep-session",
+        "scribe-session",
+        "weave-threads",
+    )
+    NON_SHELL_OUT_SKILLS = ("review-style",)
+
+    def test_skills_have_no_legacy_fallbacks_or_invalid_agy_rules(self):
+        """Ensure skills and docs omit legacy script fallbacks and invalid agy rule syntax."""
+        skill_forbidden = ("python3 scripts/", "OUDE_MECHANISMEN_DIR", "ruby --disable-gems", "_plugins/data_extractor.rb")
+        for skill_path in sorted((REPO_ROOT / "skills").glob("*/SKILL.md")):
+            text = skill_path.read_text(encoding="utf-8")
+            for needle in skill_forbidden:
+                self.assertNotIn(needle, text, f"{skill_path.parent.name} contains forbidden pattern: {needle}")
+
+        doc_paths = sorted((REPO_ROOT / "skills").glob("*/SKILL.md")) + [
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "docs" / "MIGRATION_GUIDE.md",
+            REPO_ROOT / "CHANGELOG.md",
+        ]
+        agy_forbidden = (
+            "allowNonWorkspaceAccess",
+            "command(oude *)",
+            "unsandboxed(oude *)",
+            "command(regex:oude .*)",
+            "unsandboxed(regex:oude .*)",
+        )
+        for doc_path in doc_paths:
+            text = doc_path.read_text(encoding="utf-8")
+            for needle in agy_forbidden:
+                self.assertNotIn(needle, text, f"{doc_path} contains invalid agy guidance: {needle}")
+
+    def test_shell_out_skills_share_identical_sandbox_note(self):
+        """Verify exactly the ten shell-out skills end with the identical Sandboxed Terminals note."""
+        discovered = {p.parent.name for p in (REPO_ROOT / "skills").glob("*/SKILL.md")}
+        self.assertEqual(discovered, set(self.SHELL_OUT_SKILLS) | set(self.NON_SHELL_OUT_SKILLS))
+        notes = {}
+        for name in self.SHELL_OUT_SKILLS:
+            skill_path = REPO_ROOT / "skills" / name / "SKILL.md"
+            text = skill_path.read_text(encoding="utf-8")
+            marker = "## Sandboxed Terminals\n\n"
+            self.assertIn(marker, text, f"{name}/SKILL.md is missing ## Sandboxed Terminals")
+            _, _, tail = text.partition(marker)
+            self.assertNotIn("\n## ", tail, f"{name}/SKILL.md has a section after ## Sandboxed Terminals")
+            notes[name] = marker + tail.rstrip("\n")
+
+        unique_notes = set(notes.values())
+        self.assertEqual(len(unique_notes), 1, f"Sandbox note diverged across skills: {sorted(notes)}")
+
+        for name in self.NON_SHELL_OUT_SKILLS:
+            non_shell_skill = (REPO_ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            self.assertNotIn("## Sandboxed Terminals", non_shell_skill, f"{name}/SKILL.md should not carry ## Sandboxed Terminals")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -82,3 +82,7 @@ oude digest --validate <out-dir>/staged/<source> --manifest <out-dir>/manifest.j
 
 - Recompile the routing index with `oude digest` (no flags) so `.agents/context/references.json` picks up every nested note with collision-free relative `slug`s, portable `digest_path`/`source_pdf`, and the `source` field.
 - Report: source book, slice counts by format, auto-fallback and visual quality-gate re-extraction counts, notes written per folder, validation result, any spot-checked dense or colour-coded tables, and whether a legacy flat digest was retired.
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.

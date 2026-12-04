@@ -35,8 +35,6 @@ Execute the engine's local extraction command from the target campaign workspace
 oude scribe "<input_file>"
 ```
 
-*(Or direct script fallback: `python3 "${OUDE_MECHANISMEN_DIR:-$HOME/Repos/oude-mechanismen}/scripts/scribe_session.py" "<input_file>"`).*
-
 *(Note: If `<input_file>` is omitted, `oude scribe` automatically discovers the latest recording or transcript in `~/Private/rpg-sessions/<campaign>/`.)*
 
 This local execution:
@@ -163,17 +161,13 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
 
 ### Step 6: Build Verification & Git Feature Branch Staging (Pass 5)
 
-1. **Refresh Semantic Catalogue:**
-   ```bash
-   ruby --disable-gems _plugins/data_extractor.rb
-   ```
-2. **Verify Site Build:**
+1. **Refresh Semantic Catalogue & Verify Site Build:**
    ```bash
    bundle exec jekyll build
    ```
-3. **Stage Feature Branch:**
+2. **Stage Feature Branch:**
    Checkout dedicated feature branch `efsalvarenga/session-<num>-<slug>`, stage modified chapter and character files, and present the completion dossier to the GM.
-4. **Post-Merge & PR Closure Cleanup:**
+3. **Post-Merge & PR Closure Cleanup:**
    Once the pull request is merged (or closed) on GitHub:
    ```bash
    git checkout main && git pull
@@ -181,3 +175,7 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
    git fetch --prune
    ```
    Never retain stale merged feature branches locally or on remote.
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.

@@ -10,13 +10,12 @@ Run the deterministic structural linter over the campaign repo, then interpret i
 
 ## Running the linter
 
-The structural checks are deterministic and execute locally with zero token burn. Prefer the unified CLI, falling back to the engine script directly:
+Run the unified CLI:
 
 ```bash
 oude lint-wiki --format json          # full repo scan, machine-readable output
-python3 scripts/lint_wiki.py --format json
-python3 scripts/lint_wiki.py campaigns/ directory/foo.md   # targeted scan of specific paths
-python3 scripts/lint_wiki.py --strict  # treat WARN findings as failures (exit 1)
+oude lint-wiki campaigns/ directory/foo.md   # targeted scan of specific paths
+oude lint-wiki --strict  # treat WARN findings as failures (exit 1)
 ```
 
 - Full scan (no paths) covers: dead internal links, orphan pages, empty stubs, unused images, deprecated `hooks:` front matter, catalogue health (`catalog.json` hashes, unindexed/stale notes), missing front matter (`title`, `parent`, non-default `layout`), duplicate titles, duplicate Tier 1 `id:` values (`duplicate-id`), Tier 2 ruling validation (`rulings`: schema and supersession-DAG (directed acyclic graph) checks over `_gm-materials/rulings/` plus `_gm-materials/.cache/tier2.json` freshness), and `.agents/context/rolling_glossary.md` entries (`rolling-glossary`).
@@ -84,3 +83,7 @@ Omit any section where no issues were found. If the wiki is clean, say so.
 - Do not flag style or prose quality issues — that is the `review-style` skill's job.
 - Do not flag orphan pages in `campaigns/` — session logs are typically linked only from their parent arc index, and the arc index is their entry point.
 - Report findings neutrally. Not everything flagged is a problem — some orphan pages are intentionally standalone, some stubs are placeholders. The GM decides what to act on.
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.

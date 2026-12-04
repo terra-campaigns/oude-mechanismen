@@ -41,7 +41,6 @@ Search public domain cultural archives matching the entity's specific nature usi
    ```bash
    oude harvest --entity "path/to/note.md" --max-candidates 3
    ```
-   *(Or direct script fallback: `python3 scripts/harvest_archival.py --entity "path/to/note.md" --max-candidates 3`).*
    The engine autonomously:
    - Derives 3 pre-20th-century historical search terms via local Ollama (`qwen2.5:14b`).
    - Queries keyless open collections (Wikimedia Commons Action API and The Met Museum Open Access API).
@@ -70,8 +69,6 @@ oude filter \
   --name-prefix "<entity_clean_name>" \
   --preset "all"
 ```
-
-*(Or direct script fallback: `python3 scripts/art_filter.py ...`).*
 
 The engine applies:
 - **Difference of Gaussians (DoG) comic inking & luminous edge glow**: Normalised edge-detection extracting organic black pen contours along rivets, joints, folds, and anatomical features, or additive neon emission tracing over dark bulkheads.
@@ -128,3 +125,7 @@ Before selecting and integrating filtered archival artwork into any campaign ent
 - [ ] **Verify Line & Edge Treatment**: Ensure edges exhibit either organic ink contours (DoG inking) or luminous neon discharge tracing. Avoid flat digital fills.
 - [ ] **Apply Analogue Texture**: Confirm film grain, scanlines, or stipple dispersion are present to prevent sterile digital gradients.
 - [ ] **Verify Attribution Integrity**: Check that YAML `footer_content:` contains full canonical attribution linking to the contributing cultural institution or open archive.
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.
