@@ -44,8 +44,9 @@ module OudeMechanismen
             f.start_with?("systems/generators/")
         end
 
-        # Index the rolling glossary (Tier 2 add-on indexed for progressive retrieval)
-        rolling_glossary = ".agents/context/rolling_glossary.md"
+        # Index the rolling glossary (Tier 2 add-on indexed for progressive retrieval);
+        # it lives in Pillar 2 so Obsidian Sync replicates it between workstations
+        rolling_glossary = "_gm-materials/session-summaries/rolling_glossary.md"
         md_files << rolling_glossary if File.exist?(File.join(base_dir, rolling_glossary)) && !md_files.include?(rolling_glossary)
 
         # Track internal link connections for links_out and links_in

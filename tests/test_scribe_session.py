@@ -418,7 +418,7 @@ class TestScribeSessionCluster(unittest.TestCase):
         self.assertEqual(entries["Kael Vorn"]["definition"], "Protagonist")  # existing wins
         self.assertEqual(entries["Kael Vorn"]["sessions"], ["2026-11-20_001", "2026-11-20_002"])
         self.assertIn("New Term", entries)
-        self.assertEqual(path, self.repo_root / ".agents" / "context" / "rolling_glossary.md")
+        self.assertEqual(path, self.repo_root / "_gm-materials" / "session-summaries" / "rolling_glossary.md")
 
     def test_session_glossary_terms_sources_from_transcript_and_skips_canon(self):
         transcript = "Kael Vorn met the Monarch at Fomalhaut Station. The Cat watched."
