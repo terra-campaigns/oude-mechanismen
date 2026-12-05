@@ -167,7 +167,7 @@ class TestCompilation(Tier2TestCase):
             "entries": [
                 {"path": "directory/sigisfarne.md", "id": "sigisfarne", "title": "Sigisfarne", "sha": "deadbeef"},
                 {"path": "campaigns/ep_014.md", "id": None, "title": "Episode 14", "sha": "cafebabe"},
-                {"path": ".agents/context/rolling_glossary.md", "id": None, "title": "Rolling Glossary", "sha": "0123abcd"},
+                {"path": "_gm-materials/session-summaries/rolling_glossary.md", "id": None, "title": "Rolling Glossary", "sha": "0123abcd"},
             ],
         }
         (self.root / ".agents" / "context" / "catalog.json").write_text(
