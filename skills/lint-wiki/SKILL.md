@@ -22,7 +22,7 @@ oude lint-wiki --strict  # treat WARN findings as failures (exit 1)
 - Targeted mode (explicit paths) runs the file-level checks only and skips repo-wide checks (`orphan`, `unused-image`, `catalogue`, `duplicate-title`, `rolling-glossary` unless `_gm-materials/session-summaries/rolling_glossary.md` is explicitly targeted, and `duplicate-id`/`rulings` unless a path resolves inside `_gm-materials/rulings/`), which are reported under `checks_skipped`.
 - Exit code is 1 on any FAIL finding (or any finding under `--strict`), 0 when clean, 2 on usage errors.
 
-Do **not** read `_site/`, `.jekyll-cache/`, `_plugins/`, `.obsidian/`, `.git/`, or `_gm-materials/`. The CLI deterministically inspects `_gm-materials/rulings/` locally (and `_gm-materials/.cache/tier2.json` freshness) on its own; the skill itself must still never bulk-read `_gm-materials/`.
+Do **not** read `_site/`, `.jekyll-cache/`, `_plugins/`, `.obsidian/`, `.git/`, or `_gm-materials/`. The CLI deterministically inspects `_gm-materials/rulings/`, `_gm-materials/.cache/tier2.json`, and `_gm-materials/session-summaries/rolling_glossary.md` locally on its own; the skill itself must still never bulk-read `_gm-materials/`.
 
 ## Interpreting findings
 
