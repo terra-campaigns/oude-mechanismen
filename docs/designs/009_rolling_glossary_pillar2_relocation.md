@@ -20,7 +20,8 @@ entry.
 
 * **Rolling glossary:** the stateful, session-growing list of unverified terms that
   `scripts/scribe_session.py:update_rolling_glossary()` merges into
-  `.agents/context/rolling_glossary.md` until terms are promoted to Tier 1 `directory/`
+  `_gm-materials/session-summaries/rolling_glossary.md` (formerly
+  `.agents/context/rolling_glossary.md`) until terms are promoted to Tier 1 `directory/`
   notes. Unlike `catalog.json` / `references.json` / `tier2.json` it is **not** a pure
   derived cache — it carries hand-edited definitions and incremental session state.
 * **Pillar 2 (ADR 003):** `_gm-materials/` — gitignored private GM materials synced
