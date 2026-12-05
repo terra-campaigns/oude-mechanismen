@@ -702,14 +702,14 @@ def check_rulings(root: Path, findings: List[Finding]) -> None:
 
 def check_rolling_glossary(root: Path, findings: List[Finding]) -> None:
     """
-    Validate .agents/context/rolling_glossary.md against published canon:
+    Validate _gm-materials/session-summaries/rolling_glossary.md against published canon:
     every '## Term' entry needs a definition line, and terms that collide with a
     catalog.json Tier 1 title must match its casing exactly (conflict detection).
     """
-    rg_path = root / ".agents" / "context" / "rolling_glossary.md"
+    rg_path = root / "_gm-materials" / "session-summaries" / "rolling_glossary.md"
     if not rg_path.is_file():
         return
-    rel = ".agents/context/rolling_glossary.md"
+    rel = "_gm-materials/session-summaries/rolling_glossary.md"
     text = rg_path.read_text(encoding="utf-8", errors="replace")
 
     catalog_titles: Dict[str, str] = {}
@@ -792,7 +792,7 @@ def lint_wiki(root: Path, paths: Optional[List[str]] = None) -> WikiReport:
     """Run the full or targeted lint suite and return a WikiReport."""
     root = root.resolve()
     include_paths, exclude_paths = load_tier1_config(root)
-    rg_resolved = (root / ".agents" / "context" / "rolling_glossary.md").resolve()
+    rg_resolved = (root / "_gm-materials" / "session-summaries" / "rolling_glossary.md").resolve()
     rg_targeted = False
     rulings_targeted = False
     rulings_rel = tier2.RULINGS_REL_DIR.as_posix()
