@@ -71,6 +71,7 @@ module OudeMechanismen
 
           # 2. Extract Links (skip _gm-materials/ targets so GM-only paths never leak into site.data)
           content.scan(/(?<!\!)\[(.*?)\]\((.*?)\)/).each do |text, url|
+            next if file_path == rolling_glossary  # Pillar 2 glossary links never enter catalog/site.data
             next if text.include?("{{") || text.include?("}}") || text.include?("+") || text.include?("\"")
             next if url.include?("{{") || url.include?("}}") || url.include?("+") || url.include?("\"")
 
@@ -86,6 +87,7 @@ module OudeMechanismen
                           end
               next if guard_url.scrub.split('/').any? { |seg| seg.downcase == '_gm-materials' }
               resolved_path = Pathname.new(dir).join(clean_url).cleanpath.to_s
+              next if resolved_path.split('/').any? { |seg| seg.downcase == '_gm-materials' }  # post-resolution guard
               full_url = resolved_path
               favicon_url = nil
 

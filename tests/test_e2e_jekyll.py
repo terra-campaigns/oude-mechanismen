@@ -97,6 +97,16 @@ def _write_fixture_vault(vault: Path) -> None:
     os.symlink(gm / "secret_lhs.md", generators / "evil_lhs.md")
     (generators / "evil_rhs.md").write_text("[evil]\n", encoding="utf-8")
 
+    # Rolling glossary in Pillar 2 (issue #128): indexed as tier-2 glossary, but its
+    # relative links (sibling Pillar 2 note, Tier 1 note) must never leak _gm-materials paths.
+    summaries = gm / "session-summaries"
+    summaries.mkdir(parents=True)
+    (summaries / "secret_note.md").write_text("---\ntitle: Secret\n---\n\nprivate\n", encoding="utf-8")
+    (summaries / "rolling_glossary.md").write_text(
+        "---\ntitle: Rolling Glossary\n---\n\n# Rolling Glossary\n\n## Kael Vorn\n\n- Definition: Protagonist.\n- See [secret](secret_note.md) and [Alpha](../../directory/alpha.md).\n",
+        encoding="utf-8",
+    )
+
 
 def _run(cmd, cwd: Path, env_extra: dict, timeout: int = 600) -> subprocess.CompletedProcess:
     env = dict(os.environ)
@@ -242,6 +252,23 @@ class TestE2EJekyllBuild(unittest.TestCase):
         finally:
             generators.unlink()
             backup.rename(generators)
+
+    def test_7_rolling_glossary_indexed_in_pillar2_without_gm_leak(self):
+        """Issue #128: glossary at _gm-materials/session-summaries/ is the sole tier-2 entry; its links never leak."""
+        self.assertEqual(self.build.returncode, 0, self.build.stderr[-2000:])
+        catalog = json.loads((self.vault / ".agents" / "context" / "catalog.json").read_text(encoding="utf-8"))
+        by_path = {entry["path"]: entry for entry in catalog["entries"]}
+        rg = "_gm-materials/session-summaries/rolling_glossary.md"
+        self.assertIn(rg, by_path, "relocated glossary must be indexed")
+        self.assertEqual(by_path[rg]["tier"], 2)
+        self.assertEqual(by_path[rg]["type"], "glossary")
+        self.assertEqual(by_path[rg]["links_out"], [], "glossary links must not be recorded")
+        self.assertEqual(by_path[rg]["links_in"], [], "glossary links must not be recorded")
+        self.assertNotIn("_gm-materials/session-summaries/secret_note.md", by_path, "sibling Pillar 2 note must stay excluded")
+        alpha = by_path["directory/alpha.md"]
+        self.assertNotIn(rg, alpha.get("links_in") or [], "glossary must not appear in a Tier 1 note's links_in")
+        all_links = [l for e in catalog["entries"] for l in (e.get("links_out") or []) + (e.get("links_in") or [])]
+        self.assertFalse(any("_gm-materials" in l for l in all_links), f"no _gm-materials path may leak into catalog links: {all_links}")
 
 
 if __name__ == "__main__":

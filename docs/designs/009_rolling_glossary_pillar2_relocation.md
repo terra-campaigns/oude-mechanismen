@@ -12,7 +12,7 @@
 Move the rolling session glossary from `.agents/context/rolling_glossary.md` to
 `_gm-materials/session-summaries/rolling_glossary.md` so that encrypted peer-to-peer
 Obsidian Sync replicates it between `ryu` (local `oude scribe` extraction) and `artemis`
-(Jekyll builds, `oude lint-wiki`), per the ADR 003 dual-workstation topology. The file
+(Jekyll builds, `oude lint-wiki`), per the [ADR 003](../adr/003_dual_workstation_topology_and_semantic_wiki_ingestion.md) dual-workstation topology. The file
 remains excluded from public Git via the existing wholesale `_gm-materials/` gitignore
 entry.
 
@@ -26,11 +26,14 @@ entry.
   derived cache — it carries hand-edited definitions and incremental session state.
 * **Pillar 2 (ADR 003):** `_gm-materials/` — gitignored private GM materials synced
   encrypted between workstations by Obsidian Sync.
+* **ryu / artemis:** the two workstations in the ADR 003 topology — `ryu` (macOS tabletop,
+  runs local `oude scribe` extraction) and `artemis` (Debian hub, runs Jekyll builds and
+  `oude lint-wiki`).
 
 ## The Problem
 
 `.agents/context/rolling_glossary.md` is gitignored and `.agents` is excluded from
-Obsidian Sync (`docs/MIGRATION_GUIDE.md` Step 6), so glossary updates written by
+Obsidian Sync ([MIGRATION_GUIDE.md](../MIGRATION_GUIDE.md) Step 6), so glossary updates written by
 `oude scribe` on `ryu` never reach `artemis`. `jekyll/_plugins/data_extractor.rb` (which
 indexes the glossary into `catalog.json` as a `tier: 2` `glossary` entry) and
 `scripts/lint_wiki.py:check_rolling_glossary()` run on `artemis` and therefore never see
@@ -54,7 +57,8 @@ session terms captured on `ryu`.
   manage conflicts; last writer wins is documented).
 * No `oude doctor` check for sync conflicts or glossary shrinkage.
 * No changes to the promotion flow (terms still graduate to Tier 1 by hand).
-* No vault-side adoption (`charged`, `hostile`) in this PR; `oude doctor --fix` covers it.
+* No vault-side adoption (`charged`, `hostile` campaign vaults) in this PR; `oude doctor --fix` covers it.
+* Pre-ADR-003 vaults with an external `drive_dir` are handled by the existing migration guide, not this change.
 
 ## Decisions
 
@@ -74,11 +78,11 @@ session terms captured on `ryu`.
 `update_rolling_glossary()` docstring and the `--rolling-glossary` help text are updated.
 Parent directories are created on write.
 
-### Component 2: Validator — `scripts/lint_wiki.py`
+### Component 2: Validators — `scripts/lint_wiki.py` and `scripts/lint_chapter.py`
 
-`check_rolling_glossary()` and the targeted-mode `rg_resolved` use the new path; the
-`rel` string used in findings becomes `_gm-materials/session-summaries/rolling_glossary.md`.
-`scripts/lint_chapter.py`'s default `--glossary` path is updated likewise.
+In `scripts/lint_wiki.py`, `check_rolling_glossary()` and the targeted-mode `rg_resolved`
+use the new path via a shared `ROLLING_GLOSSARY_REL` constant (also used for finding
+`rel` strings). `scripts/lint_chapter.py`'s default `--glossary` path is updated likewise.
 
 ### Component 3: Indexer — `jekyll/_plugins/data_extractor.rb`
 
@@ -86,7 +90,10 @@ The `rolling_glossary` special-case allowlist variable is re-pointed to
 `_gm-materials/session-summaries/rolling_glossary.md`. The top-level skip filter still
 drops all `_gm-materials/` files, and only the glossary is re-added — preserving the
 invariant that no other private `_gm-materials/` note is indexed. `tier: 2` /
-`type: glossary` behaviour is unchanged.
+`type: glossary` behaviour is unchanged. Because the glossary now lives inside
+`_gm-materials/`, its links are no longer extracted at all (plus a post-resolution
+`_gm-materials` segment guard), so no Pillar 2 path can leak into `catalog.json`
+`links_out`/`links_in` or `site.data.markdown_links`.
 
 ### Component 4: CLI — `src/oude_mechanismen/cli.py`
 
@@ -95,8 +102,12 @@ invariant that no other private `_gm-materials/` note is indexed. `tier: 2` /
 * `_doctor(fix=True)` gains a migration step: if `.agents/context/rolling_glossary.md`
   exists on disk and the new path does not, move it (creating
   `_gm-materials/session-summaries/` as needed) and report; if both exist, warn and leave
-  both (manual merge). The existing `DERIVED_CACHE_FILES` loop continues to untrack the
-  legacy path from the Git index when `--fix` runs.
+  both (manual merge). In check-only mode (`fix=False`) a legacy glossary warns and fails
+  the run (exit 1) without touching disk. A successful move also triggers the
+  `catalog.json` rebuild (or an advisory in check-only mode), so `oude lint-wiki` does not
+  flag a stale catalogue entry immediately after migration. The existing
+  `DERIVED_CACHE_FILES` loop continues to untrack the legacy path from the Git index when
+  `--fix` runs.
 
 ### Component 5: Docs, skills, templates, changelog
 
