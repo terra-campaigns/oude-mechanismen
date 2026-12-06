@@ -400,12 +400,42 @@ class TestOudeCLI(unittest.TestCase):
             self.assertIn("Legacy rolling glossary detected", fake_out.getvalue())
         self.assertTrue(legacy_glossary.is_file(), "detection mode must not move the file")
 
-        with patch("sys.stdout", new=io.StringIO()) as fake_out:
+        with patch.object(cli, "_find_bundle_cmd", return_value=None), \
+             patch("sys.stdout", new=io.StringIO()) as fake_out:
             rc = cli._doctor(self.target_dir, fix=True)
             self.assertEqual(rc, 0)
             self.assertIn("Moved legacy rolling glossary", fake_out.getvalue())
         self.assertFalse(legacy_glossary.exists(), "legacy glossary should be moved")
         self.assertTrue(new_glossary.is_file(), "glossary should land in Pillar 2")
+
+    def test_doctor_fix_rebuilds_catalogue_after_glossary_migration(self):
+        """Verify doctor --fix regenerates catalog.json via jekyll build when the glossary moved (issue #128)."""
+        with patch.object(cli, "_enable_auto_branch_deletion", return_value=True), \
+             patch.object(cli, "_install_skills", return_value=0):
+            cli._init_repository(self.target_dir)
+
+        catalog_path = self.target_dir / ".agents" / "context" / "catalog.json"
+        catalog_path.write_text(
+            json.dumps({"engine_version": cli.__version__, "total_entries": 10}),
+            encoding="utf-8",
+        )
+        legacy_glossary = self.target_dir / ".agents" / "context" / "rolling_glossary.md"
+        legacy_glossary.write_text("# Rolling Campaign Glossary\n", encoding="utf-8")
+
+        with patch("shutil.which", return_value="/usr/bin/bundle"), \
+             patch("subprocess.run") as mock_sub:
+            mock_sub.return_value = MagicMock(returncode=0)
+            with patch("sys.stdout", new=io.StringIO()) as fake_out:
+                rc = cli._doctor(self.target_dir, fix=True)
+                self.assertEqual(rc, 0)
+                self.assertIn("Rolling glossary relocated; regenerating catalogue", fake_out.getvalue())
+                mock_sub.assert_called_with(
+                    ["bundle", "exec", "jekyll", "build"],
+                    cwd=str(self.target_dir),
+                    capture_output=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
 
     def test_doctor_keeps_both_glossary_paths_when_both_exist(self):
         """Verify doctor never deletes glossary content when legacy and new paths coexist (issue #128)."""
@@ -1454,7 +1484,8 @@ class TestOudeCLI(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn(".agents/context/rolling_glossary.md is tracked in Git", fake_out.getvalue())
 
-        with patch("sys.stdout", new=io.StringIO()) as fake_out:
+        with patch.object(cli, "_find_bundle_cmd", return_value=None), \
+             patch("sys.stdout", new=io.StringIO()) as fake_out:
             rc_fix = cli._doctor(self.target_dir, fix=True)
             self.assertEqual(rc_fix, 0)
             self.assertIn("Untracked derived .agents/context/rolling_glossary.md", fake_out.getvalue())
