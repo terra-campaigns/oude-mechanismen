@@ -44,8 +44,9 @@ module OudeMechanismen
             f.start_with?("systems/generators/")
         end
 
-        # Index the rolling glossary (Tier 2 add-on indexed for progressive retrieval)
-        rolling_glossary = ".agents/context/rolling_glossary.md"
+        # Index the rolling glossary (Tier 2 add-on indexed for progressive retrieval);
+        # it lives in Pillar 2 so Obsidian Sync replicates it between workstations
+        rolling_glossary = "_gm-materials/session-summaries/rolling_glossary.md"
         md_files << rolling_glossary if File.exist?(File.join(base_dir, rolling_glossary)) && !md_files.include?(rolling_glossary)
 
         # Track internal link connections for links_out and links_in
@@ -70,6 +71,7 @@ module OudeMechanismen
 
           # 2. Extract Links (skip _gm-materials/ targets so GM-only paths never leak into site.data)
           content.scan(/(?<!\!)\[(.*?)\]\((.*?)\)/).each do |text, url|
+            next if file_path == rolling_glossary  # Pillar 2 glossary links never enter catalog/site.data
             next if text.include?("{{") || text.include?("}}") || text.include?("+") || text.include?("\"")
             next if url.include?("{{") || url.include?("}}") || url.include?("+") || url.include?("\"")
 
@@ -85,6 +87,7 @@ module OudeMechanismen
                           end
               next if guard_url.scrub.split('/').any? { |seg| seg.downcase == '_gm-materials' }
               resolved_path = Pathname.new(dir).join(clean_url).cleanpath.to_s
+              next if resolved_path.split('/').any? { |seg| seg.downcase == '_gm-materials' }  # post-resolution guard
               full_url = resolved_path
               favicon_url = nil
 

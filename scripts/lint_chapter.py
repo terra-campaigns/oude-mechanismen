@@ -660,7 +660,7 @@ def main() -> int:
     parser.add_argument("--min", type=int, default=2, help="Minimum bound for 2-4 rule (default: 2).")
     parser.add_argument("--max", type=int, default=4, help="Maximum bound for 2-4 rule (default: 4).")
     parser.add_argument("--chunk", action="store_true", help="Lint targets as extraction chunks (heading/cleanliness checks only, no 2-4 prose framework).")
-    parser.add_argument("--glossary", help="Path to a rolling/session glossary markdown for canon name validation (default: .agents/context/rolling_glossary.md at repo root).")
+    parser.add_argument("--glossary", help="Path to a rolling/session glossary markdown for canon name validation (default: _gm-materials/session-summaries/rolling_glossary.md at repo root).")
 
     args = parser.parse_args()
 
@@ -688,7 +688,7 @@ def main() -> int:
         cwd = Path.cwd().resolve()
         for candidate in [cwd, *cwd.parents]:
             if (candidate / ".agents").is_dir() or (candidate / "_config.yml").is_file():
-                glossary_path = candidate / ".agents" / "context" / "rolling_glossary.md"
+                glossary_path = candidate / "_gm-materials" / "session-summaries" / "rolling_glossary.md"
                 break
     glossary_terms = [] if args.chunk else (load_glossary_terms(glossary_path) if glossary_path else [])
 

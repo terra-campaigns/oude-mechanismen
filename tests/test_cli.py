@@ -378,6 +378,90 @@ class TestOudeCLI(unittest.TestCase):
         updated_config_content = config_yml_path.read_text(encoding="utf-8")
         self.assertIn("\nplugins:\n  - oude-mechanismen\n", updated_config_content)
 
+    def test_doctor_fix_migrates_legacy_rolling_glossary_into_pillar2(self):
+        """Verify doctor --fix moves .agents/context/rolling_glossary.md to _gm-materials/session-summaries/ (issue #128)."""
+        with patch.object(cli, "_enable_auto_branch_deletion", return_value=True), \
+             patch.object(cli, "_install_skills", return_value=0):
+            cli._init_repository(self.target_dir)
+
+        catalog_path = self.target_dir / ".agents" / "context" / "catalog.json"
+        catalog_path.write_text(
+            json.dumps({"engine_version": cli.__version__, "total_entries": 10}),
+            encoding="utf-8",
+        )
+
+        legacy_glossary = self.target_dir / ".agents" / "context" / "rolling_glossary.md"
+        legacy_glossary.write_text("# Rolling Campaign Glossary\n\n## Kael Vorn\n\n- Definition: Protagonist\n", encoding="utf-8")
+        new_glossary = self.target_dir / "_gm-materials" / "session-summaries" / "rolling_glossary.md"
+
+        with patch("sys.stdout", new=io.StringIO()) as fake_out:
+            rc = cli._doctor(self.target_dir)
+            self.assertEqual(rc, 1)
+            self.assertIn("Legacy rolling glossary detected", fake_out.getvalue())
+        self.assertTrue(legacy_glossary.is_file(), "detection mode must not move the file")
+
+        with patch.object(cli, "_find_bundle_cmd", return_value=None), \
+             patch("sys.stdout", new=io.StringIO()) as fake_out:
+            rc = cli._doctor(self.target_dir, fix=True)
+            self.assertEqual(rc, 0)
+            self.assertIn("Moved legacy rolling glossary", fake_out.getvalue())
+        self.assertFalse(legacy_glossary.exists(), "legacy glossary should be moved")
+        self.assertTrue(new_glossary.is_file(), "glossary should land in Pillar 2")
+
+    def test_doctor_fix_rebuilds_catalogue_after_glossary_migration(self):
+        """Verify doctor --fix regenerates catalog.json via jekyll build when the glossary moved (issue #128)."""
+        with patch.object(cli, "_enable_auto_branch_deletion", return_value=True), \
+             patch.object(cli, "_install_skills", return_value=0):
+            cli._init_repository(self.target_dir)
+
+        catalog_path = self.target_dir / ".agents" / "context" / "catalog.json"
+        catalog_path.write_text(
+            json.dumps({"engine_version": cli.__version__, "total_entries": 10}),
+            encoding="utf-8",
+        )
+        legacy_glossary = self.target_dir / ".agents" / "context" / "rolling_glossary.md"
+        legacy_glossary.write_text("# Rolling Campaign Glossary\n", encoding="utf-8")
+
+        with patch("shutil.which", return_value="/usr/bin/bundle"), \
+             patch("subprocess.run") as mock_sub:
+            mock_sub.return_value = MagicMock(returncode=0)
+            with patch("sys.stdout", new=io.StringIO()) as fake_out:
+                rc = cli._doctor(self.target_dir, fix=True)
+                self.assertEqual(rc, 0)
+                self.assertIn("Rolling glossary relocated; regenerating catalogue", fake_out.getvalue())
+                mock_sub.assert_called_with(
+                    ["bundle", "exec", "jekyll", "build"],
+                    cwd=str(self.target_dir),
+                    capture_output=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+
+    def test_doctor_keeps_both_glossary_paths_when_both_exist(self):
+        """Verify doctor never deletes glossary content when legacy and new paths coexist (issue #128)."""
+        with patch.object(cli, "_enable_auto_branch_deletion", return_value=True), \
+             patch.object(cli, "_install_skills", return_value=0):
+            cli._init_repository(self.target_dir)
+
+        catalog_path = self.target_dir / ".agents" / "context" / "catalog.json"
+        catalog_path.write_text(
+            json.dumps({"engine_version": cli.__version__, "total_entries": 10}),
+            encoding="utf-8",
+        )
+
+        legacy_glossary = self.target_dir / ".agents" / "context" / "rolling_glossary.md"
+        legacy_glossary.write_text("# Legacy glossary\n", encoding="utf-8")
+        new_glossary = self.target_dir / "_gm-materials" / "session-summaries" / "rolling_glossary.md"
+        new_glossary.parent.mkdir(parents=True, exist_ok=True)
+        new_glossary.write_text("# New glossary\n", encoding="utf-8")
+
+        with patch("sys.stdout", new=io.StringIO()) as fake_out:
+            rc = cli._doctor(self.target_dir, fix=True)
+            self.assertEqual(rc, 1)
+            self.assertIn("merge them manually", fake_out.getvalue())
+        self.assertTrue(legacy_glossary.is_file(), "legacy file must be kept for manual merge")
+        self.assertTrue(new_glossary.is_file(), "new file must be kept for manual merge")
+
     def test_doctor_fix_rebuilds_catalogue_when_stale(self):
         """Verify doctor --fix triggers bundle exec jekyll build when catalogue is stale."""
         with patch.object(cli, "_enable_auto_branch_deletion", return_value=True), \
@@ -1400,12 +1484,17 @@ class TestOudeCLI(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn(".agents/context/rolling_glossary.md is tracked in Git", fake_out.getvalue())
 
-        with patch("sys.stdout", new=io.StringIO()) as fake_out:
+        with patch.object(cli, "_find_bundle_cmd", return_value=None), \
+             patch("sys.stdout", new=io.StringIO()) as fake_out:
             rc_fix = cli._doctor(self.target_dir, fix=True)
             self.assertEqual(rc_fix, 0)
             self.assertIn("Untracked derived .agents/context/rolling_glossary.md", fake_out.getvalue())
+            self.assertIn("Moved legacy rolling glossary", fake_out.getvalue())
 
-        self.assertTrue(rg_path.is_file(), "rolling_glossary.md should remain on disk after untracking")
+        migrated_rg = self.target_dir / "_gm-materials" / "session-summaries" / "rolling_glossary.md"
+        self.assertFalse(rg_path.exists(), "legacy rolling_glossary.md should be moved into Pillar 2 by --fix")
+        self.assertTrue(migrated_rg.is_file(), "rolling_glossary.md should land at _gm-materials/session-summaries/")
+        self.assertIn("# Rolling Campaign Glossary", migrated_rg.read_text(encoding="utf-8"))
         ls_res = subprocess.run(
             ["git", "-C", str(self.target_dir), "ls-files", "--error-unmatch", ".agents/context/rolling_glossary.md"],
             capture_output=True,

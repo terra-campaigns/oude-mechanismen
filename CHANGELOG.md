@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Rolling glossary relocated into Pillar 2 (`#128`)**: `.agents/context/rolling_glossary.md` moved to `_gm-materials/session-summaries/rolling_glossary.md` so encrypted Obsidian Sync replicates it between workstations (ADR 003; last writer wins on sync conflicts); it stays gitignored via the wholesale `_gm-materials/` entry and is still indexed as the sole `tier: 2` `glossary` entry in `catalog.json`, with its internal links excluded from `catalog.json`/`site.data`. `oude scribe`, `oude lint-wiki`, `lint_chapter.py --glossary`, and the Jekyll `data_extractor.rb` allowlist use the new path; `oude doctor --fix` migrates legacy on-disk/tracked copies and refreshes `catalog.json`. Documented in [Design 009](docs/designs/009_rolling_glossary_pillar2_relocation.md).
+
 ### Added
 
 - **Local perchance-style generator engine — Design 008 (`#134`)**:
