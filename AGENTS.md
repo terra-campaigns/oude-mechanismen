@@ -51,6 +51,7 @@ oude-mechanismen/
 │   ├── scribe_session.py       # Local Ollama two-pass de-personalised extractor (Pass 2A & 2B)
 │   ├── benchmark_models.py     # Empirical local model extraction benchmark harness
 │   ├── lint_wiki.py            # Deterministic structural wiki linter (Gate 3: dead links, orphans, stubs, catalogue, rulings)
+│   ├── catalog.py              # Pure-Python Tier 1 catalogue compiler (`oude catalog` → .agents/context/catalog.json)
 │   └── tier2.py                # Tier 2 rulings compiler & validator (`oude tier2` → _gm-materials/.cache/tier2.json)
 ├── tests/                      # Automated unit & integration test suite (`test_*.py`)
 ├── jekyll/                     # Source-of-truth Jekyll engine

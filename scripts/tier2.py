@@ -804,6 +804,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"No rulings found under {RULINGS_REL_DIR.as_posix()}/ — nothing to compile.")
         return 0
 
+    import catalog  # noqa: E402
+    catalog.ensure_catalog(root, refresh_on_corrupt=False)
+
     payload, diagnostics, overlaps = compile_tier2_index(root, write=True)
     for d in diagnostics:
         stream = sys.stderr if d.severity == "FAIL" else sys.stdout

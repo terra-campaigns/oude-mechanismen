@@ -63,6 +63,7 @@ TEMPLATE_MAPPINGS = [
 PASS_THROUGH_SCRIPTS = {
     "lint": "lint_chapter.py",
     "lint-wiki": "lint_wiki.py",
+    "catalog": "catalog.py",
     "audit": "audit_coverage.py",
     "digest": "generate_digests.py",
     "harvest": "harvest_archival.py",
@@ -796,6 +797,7 @@ def _doctor(target_path: Optional[Path] = None, fix: bool = False) -> int:
     scripts_dir = resolve_asset_dir("scripts")
     if str(scripts_dir) not in sys.path:
         sys.path.insert(0, str(scripts_dir))
+    import catalog as catalog_mod  # noqa: E402
     import tier2 as tier2_mod  # noqa: E402
 
     ruling_files = tier2_mod.discover_ruling_files(vault)
@@ -868,11 +870,15 @@ def _doctor(target_path: Optional[Path] = None, fix: bool = False) -> int:
             catalog_corrupt = True
 
     bundle_cmd = _find_bundle_cmd()
-    if engine_ver == __version__ and not glossary_migrated:
+    catalog_status, _, _ = catalog_mod.inspect_catalog(vault)
+    catalog_stale_files = catalog_status == "stale"
+    if engine_ver == __version__ and not glossary_migrated and not (fix and catalog_stale_files):
         print(f"  ✓ Tier 1 catalogue cache compiled (engine_version: {engine_ver})")
     elif fix and bundle_cmd:
         if glossary_migrated and engine_ver == __version__:
             print(f"  -> Rolling glossary relocated; regenerating catalogue via '{bundle_cmd} exec jekyll build'...")
+        elif engine_ver == __version__ and catalog_stale_files:
+            print(f"  -> Tier 1 sources newer than catalog.json; regenerating via '{bundle_cmd} exec jekyll build'...")
         elif engine_ver:
             print(
                 f"  -> Stale catalogue engine_version ({engine_ver} vs {__version__}); "
@@ -892,30 +898,33 @@ def _doctor(target_path: Optional[Path] = None, fix: bool = False) -> int:
         else:
             print(f"  ✗ Rebuild failed: {res.stderr.strip() or res.stdout.strip()}")
             all_passed = False
+    elif fix:
+        data = catalog_mod.build_catalog(vault, write=True)
+        print(f"  ✓ Rebuilt Tier 1 catalogue in Python ({data.get('total_entries', 0)} entries)")
     elif catalog_corrupt:
         all_passed = False
     elif engine_ver:
         if engine_ver == __version__ and glossary_migrated:
             # Advisory only: the glossary moved on disk, so catalog.json is stale until the next build.
-            print("  ⚠ Rolling glossary relocated; run `bundle exec jekyll build` to refresh catalog.json")
+            print("  ⚠ Rolling glossary relocated; run `oude catalog` or `bundle exec jekyll build` to refresh catalog.json")
         else:
             print(f"  ✓ Tier 1 catalogue cache compiled (engine_version: {engine_ver})")
             # Advisory only: stale catalogue metadata should not fail vault health checks.
             print(
                 f"  ⚠ Engine version mismatch: catalog.json ({engine_ver}) vs installed package ({__version__}). "
-                f"Run `{bundle_cmd or 'bundle'} exec jekyll build` to refresh."
+                f"Run `oude catalog` or `{bundle_cmd or 'bundle'} exec jekyll build` to refresh."
             )
     elif catalog_path.is_file():
         # Advisory only: local cache without engine_version should not fail health checks.
         print(
             "  ⚠ Tier 1 catalogue cache lacks engine_version metadata; "
-            f"run `{bundle_cmd or 'bundle'} exec jekyll build` to refresh."
+            f"run `oude catalog` or `{bundle_cmd or 'bundle'} exec jekyll build` to refresh."
         )
     else:
         # Advisory only: catalog.json is a gitignored local cache generated on build/setup.
         print(
             "  ⚠ Tier 1 catalogue local cache not yet generated "
-            f"(run `{bundle_cmd or 'bundle'} exec jekyll build` or `oude doctor --fix`)."
+            f"(run `oude catalog`, `{bundle_cmd or 'bundle'} exec jekyll build`, or `oude doctor --fix`)."
         )
 
     if (vault / "vendor").is_dir():

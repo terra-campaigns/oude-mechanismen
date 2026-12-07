@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import catalog  # noqa: E402
 import lint_wiki  # noqa: E402
 
 
@@ -509,18 +510,12 @@ def audit_untapped_factions(
     dir_status: Dict[str, Dict[str, Any]]
 ) -> Dict[str, Any]:
     """Cross-reference canon entities with repository notes to surface unintroduced factions & NPCs."""
-    catalog_path = repo_root / ".agents" / "context" / "catalog.json"
     catalog_titles: Set[str] = set()
-
-    if catalog_path.exists():
-        try:
-            with open(catalog_path, "r", encoding="utf-8") as f:
-                for entry in json.load(f).get("entries", []):
-                    catalog_titles.add(entry.get("title", "").strip().lower())
-                    p = Path(entry.get("path", ""))
-                    catalog_titles.add(p.stem.lower())
-        except Exception:
-            pass
+    for entry in catalog.ensure_catalog(repo_root).get("entries", []):
+        if isinstance(entry, dict):
+            catalog_titles.add(str(entry.get("title", "")).strip().lower())
+            p = Path(str(entry.get("path", "")))
+            catalog_titles.add(p.stem.lower())
 
     station_lore = route_graph.get("station_lore", {})
     audit: Dict[str, Any] = {

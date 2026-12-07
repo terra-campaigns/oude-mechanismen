@@ -33,6 +33,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import catalog  # noqa: E402
 import tier2  # noqa: E402
 
 
@@ -278,16 +279,10 @@ def build_dynamic_glossary(
     Returns:
         A tuple of (written_glossary_markdown, list_of_proper_nouns_for_whisper_prompt).
     """
-    catalog_path = repo_root / ".agents" / "context" / "catalog.json"
-    agents_path = repo_root / ".agents" / "AGENTS.md"
-
-    entries: List[Dict[str, Any]] = []
-    if catalog_path.exists():
-        try:
-            with open(catalog_path, "r", encoding="utf-8") as f:
-                entries = json.load(f).get("entries", [])
-        except Exception as e:
-            print(f"[WARN] Failed to load catalog.json: {e}", file=sys.stderr)
+    catalog_data = catalog.ensure_catalog(repo_root)
+    entries: List[Dict[str, Any]] = catalog_data.get("entries", [])
+    if not isinstance(entries, list):
+        entries = []
 
     # Group entries by category
     people: List[Dict[str, Any]] = []

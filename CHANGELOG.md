@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pure-Python Tier 1 catalogue builder & auto-refresh (`#129`)**:
+  - Added `scripts/catalog.py` (`oude catalog`) compiling `.agents/context/catalog.json` directly from Tier 1 Markdown sources and `_gm-materials/session-summaries/rolling_glossary.md` without Ruby or Jekyll, matching `jekyll/_plugins/data_extractor.rb` field-for-field (`id`, `summary`, `links_out`/`links_in`, `sha`, `tier`, `engine_version`, `rolling_glossary.md` link isolation, and `systems/generators/` exclusion).
+  - Wired automatic missing/stale `catalog.json` rebuilds into `scripts/transcribe_session.py`, `scripts/scribe_session.py`, `scripts/audit_coverage.py`, `scripts/tier2.py` CLI (`refresh_on_corrupt=False` so corrupt caches still fail loudly), and `oude doctor --fix` (when Bundler is absent), plus `skills/lookup-context/SKILL.md` guidance.
+
 - **Local perchance-style generator engine — Design 008 (`#134`)**:
   - Added `js/oude-generator.mjs`, a dependency-free ES module (`parseLists`, `generate({lhs, rhs}, {rng, loadText})`, typed errors, fail-closed perchance subset, Walker-alias weighted draws, seeded `mulberry32`, depth limit 64, and incremental 10k-expansion/1 MiB budgets).
   - Added the safe Jekyll plugin `jekyll/_plugins/generator_emitter.rb` shipping `/assets/oude/*.js` and per-generator JSON from allowlisted `systems/generators/**` only (hidden/underscore segments skipped, symlinks rejected with `File.realpath` containment, `{import:...}` bundled via `JSON.generate`), and excluded `systems/generators/` from Tier 1 `catalog.json` indexing in `data_extractor.rb`.
