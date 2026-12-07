@@ -207,7 +207,7 @@ class TestCatalogBuilder(unittest.TestCase):
         self.assertEqual(catalog_path.read_text(encoding="utf-8"), "{corrupt")
 
     def test_audit_coverage_uses_catalog_fallback(self):
-        """audit_coverage.audit_untapped_factions populates catalog titles even when catalog.json is absent."""
+        """audit_coverage.audit_untapped_factions stays read-only and populates catalog titles when catalog.json is absent."""
         self._write("directory/zeta.md", "---\ntitle: Zeta Syndicate\ntype: faction\n---\n\nSmugglers.\n")
         route_graph = {
             "station_lore": {
@@ -217,12 +217,15 @@ class TestCatalogBuilder(unittest.TestCase):
                 }
             }
         }
-        with contextlib.redirect_stderr(io.StringIO()):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
             res = audit_coverage.audit_untapped_factions("Port", [], route_graph, self.root, {})
         self.assertEqual([e["name"] for e in res["current_station"]["introduced"]], ["Zeta Syndicate"])
+        self.assertEqual(err.getvalue(), "")
+        self.assertFalse((self.root / ".agents" / "context" / "catalog.json").exists())
 
     def test_oude_catalog_cli_and_doctor_fix_python_fallback(self):
-        """oude catalog CLI works standalone and doctor --fix falls back to Python when bundle is absent."""
+        """oude catalog CLI works standalone, doctor check warns on stale sources, and doctor --fix falls back to Python."""
         self._write("directory/beta.md", "---\ntitle: Beta Hub\ntype: location\n---\n\nStation.\n")
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
             rc = catalog.main(["--root", str(self.root)])
@@ -246,6 +249,15 @@ class TestCatalogBuilder(unittest.TestCase):
         self.assertEqual(rc_doc, 0)
         self.assertIn("Rebuilt Tier 1 catalogue in Python", doc_out.getvalue())
         self.assertTrue(catalog_path.is_file())
+
+        # Check-only doctor emits a stale-source advisory when Tier 1 files become newer
+        time.sleep(0.02)
+        self._write("directory/gamma.md", "---\ntitle: Gamma Outpost\ntype: location\n---\n\nRelay.\n")
+        with patch.object(cli, "_find_bundle_cmd", return_value=None), \
+             patch("sys.stdout", new=io.StringIO()) as chk_out:
+            rc_chk = cli._doctor(self.root, fix=False)
+        self.assertEqual(rc_chk, 0)
+        self.assertIn("Tier 1 sources or rolling glossary are newer than catalog.json", chk_out.getvalue())
 
 
 if __name__ == "__main__":

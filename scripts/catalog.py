@@ -397,8 +397,9 @@ def ensure_catalog(
     force: bool = False,
     refresh_on_corrupt: bool = True,
     announce: bool = True,
+    write: bool = True,
 ) -> Dict[str, Any]:
-    """Load catalog.json if fresh, otherwise rebuild and write it in Python.
+    """Load catalog.json if fresh, otherwise rebuild it in Python (writing if `write` is True).
 
     When `refresh_on_corrupt` is False and catalog.json is present but invalid
     JSON, returns `{}` without overwriting so strict validators (such as
@@ -408,7 +409,7 @@ def ensure_catalog(
     if force:
         if announce:
             print("[INFO] Rebuilding .agents/context/catalog.json from disk...", file=sys.stderr)
-        return build_catalog(resolved_root, write=True)
+        return build_catalog(resolved_root, write=write)
 
     status, data, detail = inspect_catalog(resolved_root)
     if status == "fresh" and data is not None:
@@ -422,8 +423,9 @@ def ensure_catalog(
             "invalid": f"catalog.json is unreadable ({detail})",
             "stale": detail or "catalog.json is stale",
         }.get(status, status)
-        print(f"[INFO] {reason}; rebuilding .agents/context/catalog.json in Python...", file=sys.stderr)
-    return build_catalog(resolved_root, write=True)
+        action = "rebuilding .agents/context/catalog.json" if write else "computing Tier 1 catalogue in memory"
+        print(f"[INFO] {reason}; {action} in Python...", file=sys.stderr)
+    return build_catalog(resolved_root, write=write)
 
 
 def main(argv: Optional[List[str]] = None) -> int:

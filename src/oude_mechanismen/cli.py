@@ -874,6 +874,11 @@ def _doctor(target_path: Optional[Path] = None, fix: bool = False) -> int:
     catalog_stale_files = catalog_status == "stale"
     if engine_ver == __version__ and not glossary_migrated and not (fix and catalog_stale_files):
         print(f"  ✓ Tier 1 catalogue cache compiled (engine_version: {engine_ver})")
+        if catalog_stale_files:
+            print(
+                "  ⚠ Tier 1 sources or rolling glossary are newer than catalog.json; "
+                f"run `oude catalog`, `{bundle_cmd or 'bundle'} exec jekyll build`, or `oude doctor --fix` to refresh."
+            )
     elif fix and bundle_cmd:
         if glossary_migrated and engine_ver == __version__:
             print(f"  -> Rolling glossary relocated; regenerating catalogue via '{bundle_cmd} exec jekyll build'...")

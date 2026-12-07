@@ -511,7 +511,7 @@ def audit_untapped_factions(
 ) -> Dict[str, Any]:
     """Cross-reference canon entities with repository notes to surface unintroduced factions & NPCs."""
     catalog_titles: Set[str] = set()
-    for entry in catalog.ensure_catalog(repo_root).get("entries", []):
+    for entry in catalog.ensure_catalog(repo_root, write=False, announce=False).get("entries", []):
         if isinstance(entry, dict):
             catalog_titles.add(str(entry.get("title", "")).strip().lower())
             p = Path(str(entry.get("path", "")))
