@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import catalog  # noqa: E402
 import link_graph  # noqa: E402
 import lint_chapter  # noqa: E402
 import tier2  # noqa: E402
@@ -299,21 +300,16 @@ def session_glossary_terms(transcript: str, skip_titles: Optional[set] = None) -
 
 
 def load_catalog_titles(repo_root: Path) -> set:
-    """Load lower-cased catalog.json titles of any tier, used to keep canon terms out of the rolling glossary."""
-    catalog_path = repo_root / ".agents" / "context" / "catalog.json"
-    titles: set = set()
-    if catalog_path.exists():
-        try:
-            data = json.loads(catalog_path.read_text(encoding="utf-8"))
-            entries = data.get("entries") if isinstance(data, dict) else None
-            if not isinstance(entries, list):
-                entries = []
-            for entry in entries:
-                if isinstance(entry, dict) and entry.get("title"):
-                    titles.add(str(entry["title"]).strip().lower())
-        except (OSError, ValueError, AttributeError, TypeError):  # ValueError covers JSONDecodeError + UnicodeDecodeError
-            pass
-    return titles
+    """Load lower-cased catalog.json titles of any tier, refreshing in Python if missing or stale."""
+    data = catalog.ensure_catalog(repo_root)
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return set()
+    return {
+        str(entry["title"]).strip().lower()
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("title")
+    }
 
 
 def parse_rolling_glossary(text: str) -> Dict[str, Dict[str, Any]]:
