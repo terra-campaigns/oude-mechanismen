@@ -258,6 +258,7 @@ class TestCatalogBuilder(unittest.TestCase):
             rc_chk = cli._doctor(self.root, fix=False)
         self.assertEqual(rc_chk, 0)
         self.assertIn("Tier 1 sources or rolling glossary are newer than catalog.json", chk_out.getvalue())
+        self.assertNotIn("Tier 1 catalogue cache compiled", chk_out.getvalue())
 
 
 if __name__ == "__main__":
