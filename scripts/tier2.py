@@ -47,7 +47,7 @@ LEGACY_DECISIONS_REL_PATH = Path(".agents") / "context" / "decisions.md"
 # Defaults mirror jekyll/_plugins/data_extractor.rb so promoted_to resolution
 # agrees with the Tier 1 catalogue on what constitutes published canon.
 DEFAULT_INCLUDE_PATHS = ["campaigns", "directory", "systems", "statblocks", "trading"]
-DEFAULT_EXCLUDE_PATHS = ["_inklings.md", "_TODO.md", "_notions.md"]
+DEFAULT_EXCLUDE_PATHS = ["_inklings.md", "_TODO.md", "_notions.md", "systems/generators"]
 
 FRONT_MATTER_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n(.*)|\Z)", re.DOTALL)
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -803,6 +803,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not discover_ruling_files(root):
         print(f"No rulings found under {RULINGS_REL_DIR.as_posix()}/ — nothing to compile.")
         return 0
+
+    import catalog  # noqa: E402
+    catalog.ensure_catalog(root, refresh_on_corrupt=False)
 
     payload, diagnostics, overlaps = compile_tier2_index(root, write=True)
     for d in diagnostics:

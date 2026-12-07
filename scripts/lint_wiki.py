@@ -53,6 +53,7 @@ LIQUID_COMMENT_RE = re.compile(
     re.DOTALL,
 )
 PENDING_GLOSSARY_DEFINITION = "Pending canonical definition."
+ROLLING_GLOSSARY_REL = "_gm-materials/session-summaries/rolling_glossary.md"
 SKIPPED_DIR_SEGMENTS = frozenset({"_site", "vendor", "_plugins", "_gm-materials"})
 
 
@@ -103,6 +104,9 @@ is_excluded = tier2.is_excluded
 
 def _has_skipped_segment(rel_path: Path) -> bool:
     """Return True if any path segment is hidden (dot-prefixed) or an engine/build folder."""
+    posix = rel_path.as_posix()
+    if posix == "systems/generators" or posix.startswith("systems/generators/"):
+        return True  # hardcoded, mirrors jekyll/_plugins/data_extractor.rb
     return any(part.startswith(".") or part in SKIPPED_DIR_SEGMENTS for part in rel_path.parts)
 
 
@@ -699,14 +703,14 @@ def check_rulings(root: Path, findings: List[Finding]) -> None:
 
 def check_rolling_glossary(root: Path, findings: List[Finding]) -> None:
     """
-    Validate .agents/context/rolling_glossary.md against published canon:
+    Validate _gm-materials/session-summaries/rolling_glossary.md against published canon:
     every '## Term' entry needs a definition line, and terms that collide with a
     catalog.json Tier 1 title must match its casing exactly (conflict detection).
     """
-    rg_path = root / ".agents" / "context" / "rolling_glossary.md"
+    rg_path = root / ROLLING_GLOSSARY_REL
     if not rg_path.is_file():
         return
-    rel = ".agents/context/rolling_glossary.md"
+    rel = ROLLING_GLOSSARY_REL
     text = rg_path.read_text(encoding="utf-8", errors="replace")
 
     catalog_titles: Dict[str, str] = {}
@@ -789,7 +793,7 @@ def lint_wiki(root: Path, paths: Optional[List[str]] = None) -> WikiReport:
     """Run the full or targeted lint suite and return a WikiReport."""
     root = root.resolve()
     include_paths, exclude_paths = load_tier1_config(root)
-    rg_resolved = (root / ".agents" / "context" / "rolling_glossary.md").resolve()
+    rg_resolved = (root / ROLLING_GLOSSARY_REL).resolve()
     rg_targeted = False
     rulings_targeted = False
     rulings_rel = tier2.RULINGS_REL_DIR.as_posix()

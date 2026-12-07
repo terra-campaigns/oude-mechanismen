@@ -12,7 +12,7 @@ Perform progressive, token-efficient context lookups across all tiers of campaig
 
 ### 1. Consult Tier 1 & Tier 2 Indexes First
 
-- **Tier 1 (Catalogue):** Inspect the local `.agents/context/catalog.json` cache. Search the `entries` list for matches against `title`, `type`, `region`, or `parent` (entries may also carry an explicit optional `id:` used for Tier 2 joins). If `catalog.json` is not yet generated (e.g. on a fresh clone), run `bundle exec jekyll build` (or `oude doctor --fix`) to build it, or fall back to targeted `rg` searches across `campaigns/`, `directory/`, and `systems/`.
+- **Tier 1 (Catalogue):** Inspect the local `.agents/context/catalog.json` cache. Search the `entries` list for matches against `title`, `type`, `region`, or `parent` (entries may also carry an explicit optional `id:` used for Tier 2 joins). If `catalog.json` is not yet generated or stale (e.g. on a fresh clone or after `git pull`), run `oude catalog` (or `bundle exec jekyll build` / `oude doctor --fix`) to build it, or fall back to targeted `rg` searches across `campaigns/`, `directory/`, and `systems/`.
 - **Tier 2 (Rulings Index & Session Records):**
   - Inspect the local `_gm-materials/.cache/tier2.json` index (rebuild via `oude tier2` if absent or stale). Filter to `status == "active"` entries for current behind-the-screen world state; when you need private actor `opinions` or turn narrative, match `entities`/`actors`/`resolved_entities` and open the ruling file at its `path` under `_gm-materials/rulings/`.
   - When querying recent table events, party conditions, inventory/debts, or unresolved plot hooks, inspect recent synthesised session notes in `_gm-materials/session-summaries/*_session_notes.md`.
@@ -37,3 +37,7 @@ Perform progressive, token-efficient context lookups across all tiers of campaig
   - **Tier 2 (Agreed Rulings & Table Records):** Structured rulings indexed in `_gm-materials/.cache/tier2.json` (sources in `_gm-materials/rulings/`) or session notes (`_gm-materials/session-summaries/*_session_notes.md`).
   - **Tier 3 (Influence / Possibility):** From reference PDFs, digests (`_gm-materials/digests/`), and unplayed session prep (`_gm-materials/session-preps/`); not canon until adopted by the GM.
 - **Mark Gaps:** If an entity or fact is not found in the indexes, report it clearly as unestablished. Never invent lore or continuity without explicitly marking it as a proposal for the GM.
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.

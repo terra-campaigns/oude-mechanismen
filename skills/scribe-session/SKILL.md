@@ -16,7 +16,7 @@ An air-gapped, decomposed pipeline to process a tabletop RPG session recording i
 - **Four-Tier Storage Separation & Privacy Air-Gap:**
   1. *Tier 0 (Local Disk Air-Gap):* Raw audio recordings and verbatim speech transcripts reside strictly on local disk at `~/Private/rpg-sessions/<campaign>/`, completely excluded from Git, Obsidian Sync, and all networked storage for player privacy.
   2. *Tier 1 Canon (Campaign Repository):* Canonical draft chapter files (`campaigns/<arc>/<num>.md`) and character dossiers (`directory/`).
-  3. *Tier 2 Canon (`<drive_dir>/_gm-materials/`):* De-personalised tactical facts (`<slug>_tactical_facts.md`), sensory textures (`<slug>_sensory_textures.md`), synthesised archival GM session notes (`<slug>_session_notes.md`), and acoustic glossaries (`<slug>_glossary.md`) in `_gm-materials/session-summaries/`, plus structured GM rulings and faction-turn records in `_gm-materials/rulings/` indexed by the derived `_gm-materials/.cache/tier2.json` (compiled via `oude tier2`).
+  3. *Tier 2 Canon (`<drive_dir>/_gm-materials/`):* De-personalised tactical facts (`<slug>_tactical_facts.md`), sensory textures (`<slug>_sensory_textures.md`), synthesised archival GM session notes (`<slug>_session_notes.md`), and acoustic glossaries (`<slug>_glossary.md`) in `_gm-materials/session-summaries/`, the rolling session glossary (`rolling_glossary.md`, same directory), plus structured GM rulings and faction-turn records in `_gm-materials/rulings/` indexed by the derived `_gm-materials/.cache/tier2.json` (compiled via `oude tier2`).
   4. *Tier 3 (Reference Digests & Unplayed Prep):* Distilled reference wikis in `_gm-materials/digests/` and unplayed session preparation in `_gm-materials/session-preps/` (`<slug>_prep.md`).
 - **Gemini Chat Orchestration & Frontier Quality Gates:** The pipeline is kickstarted through Gemini chat (`scribe-session`). Gemini coordinates local execution, ingests clean de-personalised Tier 2 records, and drafts the canonical chapter and archival notes.
 - **Objective In-World Observer Perspective:** All archival GM notes are narrated from the perspective of an invisible, objective in-world observer witnessing events within the universe. Zero player meta-talk, zero table out-of-character banter, zero boxed read-aloud prose.
@@ -35,8 +35,6 @@ Execute the engine's local extraction command from the target campaign workspace
 oude scribe "<input_file>"
 ```
 
-*(Or direct script fallback: `python3 "${OUDE_MECHANISMEN_DIR:-$HOME/Repos/oude-mechanismen}/scripts/scribe_session.py" "<input_file>"`).*
-
 *(Note: If `<input_file>` is omitted, `oude scribe` automatically discovers the latest recording or transcript in `~/Private/rpg-sessions/<campaign>/`.)*
 
 This local execution:
@@ -47,7 +45,7 @@ This local execution:
 5. **Pass 2B (Sensory Textures Extraction):** Local Ollama (`qwen2.5:14b`) extracts environmental grime, lighting, acoustics, smells, in-character quotes, and physical improvisations -> saves `<drive_dir>/_gm-materials/session-summaries/<slug>_sensory_textures.md` (Tier 2 Canon, de-personalised).
 6. **Optional GM Recap Anchor (`#26`):** pass `--recap <file>` or place `<slug>_recap.md` beside the transcript; the recap (schema: level-1 `# ` title + body) is validated and injected as prior context into both passes.
 7. **Optional Chunked Extraction (`#27`):** pass `--chunk-size <words>` to extract the transcript chunk-by-chunk (sentence-boundary chunks, each lint-validated before the next via `lint_chapter.lint_chunk_text`) and merge via a link-graph-prioritised pass (`scripts/link_graph.py`).
-8. **Rolling Glossary (`#28`):** unless `--no-rolling-glossary`, session-new terms (link-graph candidates from the transcript, canon titles excluded) are merged into `.agents/context/rolling_glossary.md` (deduplicated, first definition wins, gitignored) and indexed into `catalog.json` on the next build as a tier-2 `glossary` entry.
+8. **Rolling Glossary (`#28`):** unless `--no-rolling-glossary`, session-new terms (link-graph candidates from the transcript, canon titles excluded) are merged into `_gm-materials/session-summaries/rolling_glossary.md` (deduplicated, first definition wins; gitignored via `_gm-materials/` and synced between workstations by Obsidian Sync) and indexed into `catalog.json` on the next build as a tier-2 `glossary` entry.
 
 At completion, the privacy air-gap is cleanly cleared. Only de-personalised records land in `_gm-materials/session-summaries/`.
 
@@ -163,17 +161,13 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
 
 ### Step 6: Build Verification & Git Feature Branch Staging (Pass 5)
 
-1. **Refresh Semantic Catalogue:**
-   ```bash
-   ruby --disable-gems _plugins/data_extractor.rb
-   ```
-2. **Verify Site Build:**
+1. **Refresh Semantic Catalogue & Verify Site Build:**
    ```bash
    bundle exec jekyll build
    ```
-3. **Stage Feature Branch:**
+2. **Stage Feature Branch:**
    Checkout dedicated feature branch `efsalvarenga/session-<num>-<slug>`, stage modified chapter and character files, and present the completion dossier to the GM.
-4. **Post-Merge & PR Closure Cleanup:**
+3. **Post-Merge & PR Closure Cleanup:**
    Once the pull request is merged (or closed) on GitHub:
    ```bash
    git checkout main && git pull
@@ -181,3 +175,7 @@ LIST without ID "["+ title + "](" + regexreplace(file.path, ".md", "") + ")" + "
    git fetch --prune
    ```
    Never retain stale merged feature branches locally or on remote.
+
+## Sandboxed Terminals
+
+If `oude` or `bundle` exits `127` (`command not found`) or cannot read `~/.local` inside a sandboxed shell (such as Antigravity CLI `run_command` with `BypassSandbox: false`), invoke `"$HOME/.local/bin/oude"` by absolute path (or `/usr/bin/bundle3.3` on Debian 13) for workspace-only commands when `~/.local` is mounted read-only, or re-run unsandboxed (`BypassSandbox: true`). Commands needing network, local Ollama, Tier 0 (`~/Private/rpg-sessions/`), or external sourcebook PDFs (Pillar 3) always require unsandboxed execution; see the `oude-mechanismen` [README.md](https://github.com/terra-campaigns/oude-mechanismen#sandboxed-agent-harnesses-agy) for operator configuration.

@@ -7,6 +7,7 @@ Step-by-step cutover of an existing campaign vault (such as `hostile` or `charge
 ## Prerequisites
 
 - `oude` CLI installed and on `PATH` (`uv tool install git+https://github.com/terra-campaigns/oude-mechanismen.git`).
+- When running agents in a sandboxed shell (`agy`, Antigravity CLI, `BypassSandbox: false`), see Troubleshooting below and [README.md](../README.md#sandboxed-agent-harnesses-agy) ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)).
 - Obsidian Sync account with the `obsidian-sync.service` daemon running on both machines (host-level contract; `oude doctor` cannot verify it).
 - A local Pillar 3 directory for sourcebook PDFs (local-only disk outside Git and Obsidian Sync), e.g. `~/Repos/rpg-sourcebooks/` on each machine (or `smb://artemis.local/rpg`). Never commit PDFs to the public vault.
 
@@ -59,12 +60,12 @@ First ensure the vault consumes the `oude-mechanismen` RubyGem: `Gemfile` pins `
 Then run:
 
 ```bash
-oude doctor --fix           # repairs .gitignore (_gm-materials/, .agents/context/catalog.json, .agents/context/rolling_glossary.md, .agents/context/references.json, _gm-materials/.cache/tier2.json) / _config.yml exclude:, untracks derived caches if committed, deletes legacy .agents/scripts/ runners and shadowing _plugins/, _includes/, deprecated all-content.md, and refreshes local catalog.json
+oude doctor --fix           # repairs .gitignore (_gm-materials/, .agents/context/catalog.json, .agents/context/rolling_glossary.md, .agents/context/references.json, _gm-materials/.cache/tier2.json) / _config.yml exclude:, untracks derived caches if committed, moves a legacy .agents/context/rolling_glossary.md into _gm-materials/session-summaries/, deletes legacy .agents/scripts/ runners and shadowing _plugins/, _includes/, deprecated all-content.md, and refreshes local catalog.json
 oude audit                  # coverage & gap report
 bundle exec jekyll build    # Tier 1 local catalogue cache compiles with zero errors (use bundle3.3 on Debian 13 if unlinked)
 ```
 
-Verify all four `_gm-materials/` exclusion layers from ADR 003 hold: `.gitignore`, `_config.yml` `exclude:`, the gem's `data_extractor.rb` filter, and updated script/skill/template paths (audited by `oude doctor --fix`). Also confirm `.agents/context/catalog.json`, `.agents/context/rolling_glossary.md`, and `.agents/context/references.json` are gitignored and untracked (if upgrading manually from an older vault where any of them was committed, run `git rm --cached --ignore-unmatch .agents/context/catalog.json .agents/context/rolling_glossary.md .agents/context/references.json`, and ensure any local `.git/hooks/pre-commit` script does **not** stage any derived cache).
+Verify all four `_gm-materials/` exclusion layers from ADR 003 hold: `.gitignore`, `_config.yml` `exclude:`, the gem's `data_extractor.rb` filter, and updated script/skill/template paths (audited by `oude doctor --fix`). The rolling glossary now lives at `_gm-materials/session-summaries/rolling_glossary.md` (Pillar 2, replicated by Obsidian Sync; last writer wins on conflicts) — `oude doctor --fix` migrates any legacy `.agents/context/rolling_glossary.md`. Also confirm `.agents/context/catalog.json`, `.agents/context/rolling_glossary.md` (legacy path, still gitignored), and `.agents/context/references.json` are gitignored and untracked (if upgrading manually from an older vault where any of them was committed, run `git rm --cached --ignore-unmatch .agents/context/catalog.json .agents/context/rolling_glossary.md .agents/context/references.json`, and ensure any local `.git/hooks/pre-commit` script does **not** stage any derived cache).
 
 ## Step 6 — Commit and clone on the secondary workstation
 
@@ -171,3 +172,4 @@ oude digest --validate _gm-materials/digests
 | Jekyll build fails after gem update | `bundle update oude-mechanismen`, then `bundle exec jekyll build`; see [DYNAMIC_GEM.md](DYNAMIC_GEM.md). |
 | `bundle: command not found` on Debian 13 (`trixie`) | Use `bundle3.3` or symlink `~/.local/bin/bundle -> /usr/bin/bundle3.3`; `oude doctor` detects `bundle3.3` automatically. |
 | Obsidian Sync restores deleted `_includes/`, `_data/`, or uploads `vendor/` | Apply `ob sync-config --configs "" --file-types image,audio,video,pdf --excluded-folders "_site,vendor,.jekyll-cache,.sass-cache,.bundle,.githooks,.agents,bin,_data"` (Step 6), run `bundle config set --local path ~/.local/share/bundle/<campaign>`, and clean up with `oude doctor --fix`. |
+| `oude: command not found` inside a sandboxed agent shell (`agy`, Antigravity CLI) | The sandbox `PATH` lacks `~/.local/bin` and cannot read `~/.local`. Re-run `run_command` with `BypassSandbox: true`, or — for workspace-only commands — have the operator mount the required `~/.local` subdirectories read-only and invoke `"$HOME/.local/bin/oude" <command>` by absolute path; see [README.md](../README.md#sandboxed-agent-harnesses-agy) (`## Sandboxed Agent Harnesses (agy)`) for capability rules and standing allow-rule syntax ([issue #121](https://github.com/terra-campaigns/oude-mechanismen/issues/121)). |

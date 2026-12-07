@@ -1,0 +1,113 @@
+{% comment %}
+  Local perchance-style generator (design 008). Usage on a vault page:
+
+    {% include generator.html name="hostile24xx" %}
+
+  The include owns all DOM: a <pre> container, a re-roll button, and a
+  module script that fetches the build-time generator JSON, renders it on
+  load and on click, and writes output via textContent only.
+{% endcomment %}
+{% assign generator_name = include.name | default: "" %}
+{% assign generator_valid = true %}
+{% if generator_name == "" or generator_name.size > 64 %}
+  {% assign generator_valid = false %}
+{% endif %}
+{% if generator_valid %}
+  {% assign generator_allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" %}
+  {% assign generator_first = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" %}
+  {% assign generator_chars = generator_name | split: "" %}
+  {% for generator_char in generator_chars %}
+    {% unless generator_allowed contains generator_char %}
+      {% assign generator_valid = false %}
+    {% endunless %}
+  {% endfor %}
+  {% assign generator_head = generator_name | slice: 0, 1 %}
+  {% unless generator_first contains generator_head %}
+    {% assign generator_valid = false %}
+  {% endunless %}
+{% endif %}
+{% if generator_valid %}
+{% capture generator_seq %}{% increment generator_seq %}{% endcapture %}
+<div class="oude-generator" data-generator="{{ generator_name | escape }}">
+  <pre class="oude-generator-output" id="oude-generator-output-{{ generator_name | escape }}-{{ generator_seq | escape }}">Loading generator&hellip;</pre>
+  <button type="button" class="oude-generator-reroll" id="oude-generator-reroll-{{ generator_name | escape }}-{{ generator_seq | escape }}">Re-roll</button>
+  <noscript><p class="oude-generator-noscript">This generator runs locally and needs JavaScript enabled.</p></noscript>
+</div>
+<script type="module">
+  const generatorName = {{ generator_name | jsonify }};
+  const generatorSeq = {{ generator_seq | default: "0" | jsonify }};
+  const generatorBase = String({{ site.baseurl | default: "" | jsonify }}).replace(/\/+$/, "");
+  const output = document.getElementById(`oude-generator-output-${generatorName}-${generatorSeq}`);
+  const button = document.getElementById(`oude-generator-reroll-${generatorName}-${generatorSeq}`);
+  const engineUrl = `${generatorBase}/assets/oude/oude-generator.js`;
+  const dataUrl = `${generatorBase}/assets/oude/generators/${encodeURIComponent(generatorName)}.json`;
+
+  function showFallback(message) {
+    const s = String(message);
+    output.textContent = s.length > 4096 ? `${s.slice(0, 4096)}… (${s.length} chars total)` : s;
+    button.disabled = true;
+  }
+
+  // Pre-pass owned by this module script: <br> becomes a newline and the
+  // normative formatting-tag subset plus HTML comments are stripped, so
+  // generator output is always written as plain text.
+  function toPlainText(text) {
+    return text
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/?(?:b|i|u|p|style|button)\b[^>]*>/gi, "");
+  }
+
+  // One seed per page load, overridable via a #seed= URL hash; the RNG
+  // stream persists across re-rolls.
+  const seedMatch = window.location.hash.match(/(?:^|[&#])seed=(\d+)/);
+  const seed = seedMatch ? Number(seedMatch[1]) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0] >>> 0;
+
+  async function boot() {
+    let engine;
+    try {
+      engine = await import(engineUrl);
+    } catch (err) {
+      showFallback(`Could not load the generator engine: ${err && err.message ? err.message : err}`);
+      return;
+    }
+    let data;
+    try {
+      const response = await fetch(dataUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      data = await response.json();
+    } catch (err) {
+      showFallback(`Could not load generator "${generatorName}": ${err && err.message ? err.message : err}`);
+      return;
+    }
+    const imports = data && data.imports ? data.imports : {};
+    const loadText = (spec) => (Object.prototype.hasOwnProperty.call(imports, spec) ? imports[spec] : null);
+    const rng = engine.mulberry32(seed);
+    const render = () => {
+      try {
+        const result = engine.generate(
+          { lhs: data.lhs, rhs: data.rhs },
+          { rng, file: `${generatorName}_lhs.md`, rhsFile: `${generatorName}_rhs.md`, loadText },
+        );
+        output.textContent = `${toPlainText(result)}\nseed: ${seed}`;
+      } catch (err) {
+        const loc = [];
+        if (err && err.file) loc.push(err.file);
+        if (err && err.list) loc.push(`list ${err.list}`);
+        if (err && err.line != null) loc.push(`line ${err.line}`);
+        const where = loc.length > 0 ? ` at ${loc.join(" ")}` : "";
+        // Defence in depth: cap echoed error text before the textContent write.
+        const rawMessage = err && err.message ? String(err.message) : String(err);
+        const message = rawMessage.length > 4096 ? `${rawMessage.slice(0, 4096)}… (${rawMessage.length} chars total)` : rawMessage;
+        output.textContent = `${err && err.name ? err.name : "Error"}: ${message}${where}`;
+      }
+    };
+    render();
+    button.addEventListener("click", render);
+  }
+
+  boot();
+</script>
+{% else %}
+<p class="oude-generator-invalid">generator.html: invalid name{% if generator_name != "" %} {{ generator_name | escape }}{% endif %}; expected a name matching ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$</p>
+{% endif %}

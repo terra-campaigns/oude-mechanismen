@@ -29,6 +29,33 @@ jobs:
         run: |
           python3 -c "import ast, glob; [ast.parse(open(f, 'rb').read(), f) for f in glob.glob('scripts/*.py') + glob.glob('src/oude_mechanismen/*.py') + glob.glob('tests/*.py')]"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run generator engine vector tests (design 008)
+        run: node --test tests/generator_engine.test.mjs
+
+      - name: Guard against DOM injection sinks in the engine and includes
+        run: |
+          PATTERN='innerHTML|outerHTML|insertAdjacentHTML|(^|[^A-Za-z0-9_$])eval\(|new Function\(|document\.write|srcdoc'
+          test -d js/ || { echo "ERROR: js/ directory is missing" >&2; exit 1; }
+          test -d jekyll/_includes/ || { echo "ERROR: jekyll/_includes/ directory is missing" >&2; exit 1; }
+          rc=0
+          out=$(grep -rnE "$PATTERN" js/ jekyll/_includes/ 2>&1) || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            printf '%s\n' "$out" >&2
+            echo "ERROR: forbidden DOM sink found in js/ or jekyll/_includes/" >&2
+            exit 1
+          fi
+          if [ "$rc" -ne 1 ]; then
+            printf '%s\n' "$out" >&2
+            echo "ERROR: sink grep itself failed with exit $rc (a missing path must fail the step, not pass silently)" >&2
+            exit 1
+          fi
+          echo "OK: no DOM injection sinks in js/ or jekyll/_includes/"
+
       - name: Install Astral uv
         uses: astral-sh/setup-uv@v5
 

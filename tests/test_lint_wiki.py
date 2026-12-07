@@ -121,6 +121,19 @@ class TestCleanVault(LintWikiTestCase):
         self.assertEqual(payload["summary"]["total"], 0)
 
 
+class TestGeneratorsExcluded(LintWikiTestCase):
+    def test_generator_pair_under_systems_generators_is_not_tier1(self):
+        """Design 008 (#134): generator LHS/RHS files are engine input, never linted as notes."""
+        self._write("systems/generators/sample_lhs.md", "sample\n  [shared.thing] unit\n")
+        self._write("systems/generators/sample_rhs.md", "Dossier: [sample]!\n")
+        report = lint_wiki.lint_wiki(self.root)
+        self.assertFalse(
+            any("systems/generators" in f.file for f in report.findings),
+            f"generator files must not produce lint findings: {report.findings}",
+        )
+        rc, out = self._run_main(["--root", str(self.root)])
+        self.assertEqual(rc, 0, out)
+
 class TestDeadLinks(LintWikiTestCase):
     def test_dead_link_is_fail_with_line_number(self):
         self._write(
@@ -580,7 +593,7 @@ class TestRollingGlossary(LintWikiTestCase):
 
     def test_entry_without_definition_fails(self):
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "# Rolling Campaign Glossary\n\n## Kael Vorn\n\n- First seen: `2026-11-20_001`\n",
         )
         report = lint_wiki.lint_wiki(self.root)
@@ -589,7 +602,7 @@ class TestRollingGlossary(LintWikiTestCase):
 
     def test_canon_title_casing_conflict_fails(self):
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "# Rolling Campaign Glossary\n\n## kael vorn\n\n- Definition: Protagonist.\n",
         )
         self._write(
@@ -602,7 +615,7 @@ class TestRollingGlossary(LintWikiTestCase):
 
     def test_matching_canon_title_passes(self):
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "# Rolling Campaign Glossary\n\n## Kael Vorn\n\n- Definition: Protagonist.\n- First seen: `2026-11-20_001`\n",
         )
         self._write(
@@ -615,7 +628,7 @@ class TestRollingGlossary(LintWikiTestCase):
     def test_pending_definition_is_warn_not_fail(self):
         # Issue #103: default placeholder from scribe_session must warn, not fail Gate 3.
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "# Rolling Campaign Glossary\n\n## Monarch\n\n- Definition: Pending canonical definition.\n- First seen: `2026-11-21_001`\n",
         )
         report = lint_wiki.lint_wiki(self.root)
@@ -635,7 +648,7 @@ class TestRollingGlossary(LintWikiTestCase):
 
     def test_blank_definition_line_still_fails(self):
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "# Rolling Campaign Glossary\n\n## Monarch\n\n- Definition:   \n- First seen: `2026-11-21_001`\n",
         )
         report = lint_wiki.lint_wiki(self.root)
@@ -646,7 +659,7 @@ class TestRollingGlossary(LintWikiTestCase):
 
     def test_canon_title_casing_conflict_with_pending_definition_still_fails(self):
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "# Rolling Campaign Glossary\n\n## kael vorn\n\n- Definition: Pending canonical definition.\n",
         )
         self._write(
@@ -689,7 +702,7 @@ class TestRollingGlossary(LintWikiTestCase):
                 lint_wiki.Finding(
                     check="rolling-glossary",
                     severity="FAIL",
-                    file=".agents/context/rolling_glossary.md",
+                    file="_gm-materials/session-summaries/rolling_glossary.md",
                     line=3,
                     message="rolling glossary entry 'Bad' has no definition line",
                 ),
@@ -712,7 +725,7 @@ class TestRollingGlossary(LintWikiTestCase):
 
     def test_targeted_mode_skips_rolling_glossary_unless_explicitly_targeted(self):
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "# Rolling Campaign Glossary\n\n## Broken\n\n- First seen: `2026-11-21_001`\n",
         )
         regular = lint_wiki.lint_wiki(self.root, paths=["campaigns/arc/ep001.md"])
@@ -720,18 +733,18 @@ class TestRollingGlossary(LintWikiTestCase):
         self.assertEqual(self._findings(regular, "rolling-glossary"), [])
         self.assertFalse(regular.has_failures())
 
-        # Directory scan at root skips .agents/ so rolling_glossary is not accidentally swept in.
+        # Directory scan at root skips _gm-materials/ so rolling_glossary is not accidentally swept in.
         dot_scan = lint_wiki.lint_wiki(self.root, paths=["."])
         self.assertIn("rolling-glossary", dot_scan.checks_skipped)
         self.assertEqual(self._findings(dot_scan, "rolling-glossary"), [])
 
         # Minimal explicitly targeted glossary must NOT emit a spurious stub warning.
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "## Broken\n",
         )
         explicit = lint_wiki.lint_wiki(
-            self.root, paths=[".agents/context/rolling_glossary.md"]
+            self.root, paths=["_gm-materials/session-summaries/rolling_glossary.md"]
         )
         self.assertNotIn("rolling-glossary", explicit.checks_skipped)
         self.assertEqual(self._findings(explicit, "stub"), [])
@@ -780,7 +793,7 @@ class TestRollingGlossary(LintWikiTestCase):
             note_content("Secret").replace("Prose sentence number 1.", "See [x](nope.md)."),
         )
         self._write(
-            ".agents/context/rolling_glossary.md",
+            "_gm-materials/session-summaries/rolling_glossary.md",
             "## Broken\n",
         )
         (self.root / "campaigns" / "subdir.md").mkdir()  # directory ending in .md must not crash
@@ -970,7 +983,7 @@ class TestRulings(LintWikiTestCase):
                 "entries": [
                     {"path": "directory/place.md", "id": "the_place", "title": "The Place (renamed)", "sha": "cccc3333"},
                     {"path": "campaigns/arc/ep001.md", "id": None, "title": "Episode 001", "sha": "dddd4444"},
-                    {"path": ".agents/context/rolling_glossary.md", "id": None, "title": "Rolling Glossary", "sha": "eeee5555"},
+                    {"path": "_gm-materials/session-summaries/rolling_glossary.md", "id": None, "title": "Rolling Glossary", "sha": "eeee5555"},
                 ],
             }),
         )

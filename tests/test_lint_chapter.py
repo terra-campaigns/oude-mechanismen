@@ -3,11 +3,13 @@
 tests/test_lint_chapter.py — Unit and integration tests for scripts/lint_chapter.py.
 """
 
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 # Ensure repo root is on sys.path
@@ -456,6 +458,32 @@ class TestLintChapterCluster(unittest.TestCase):
         g = self._write_file("glossary.md", "# Rolling Campaign Glossary\n\n## Kael Vorn\n\n- Definition: x\n\n## Fomalhaut\n\n- Definition: y\n")
         terms = lint_chapter.load_glossary_terms(g)
         self.assertEqual(terms, ["Kael Vorn", "Fomalhaut"])
+
+    def test_default_glossary_autodiscovery_uses_pillar2_path(self):
+        """Issue #128: default --glossary auto-discovery reads _gm-materials/session-summaries/rolling_glossary.md."""
+        vault = self.test_dir / "vault"
+        (vault / "_gm-materials" / "session-summaries").mkdir(parents=True)
+        (vault / "_config.yml").write_text("title: vault\n", encoding="utf-8")
+        (vault / "_gm-materials" / "session-summaries" / "rolling_glossary.md").write_text(
+            "# Rolling Campaign Glossary\n\n## Kael Vorn\n\n- Definition: Protagonist\n", encoding="utf-8"
+        )
+        (vault / "ep.md").write_text(
+            "---\ntitle: Ep\n---\n\n## H1\n\nThe kael vorn saluted the crew.\nMore prose here to reach the minimum.\n",
+            encoding="utf-8",
+        )
+        old_cwd = os.getcwd()
+        os.chdir(vault)
+        try:
+            with mock.patch.object(sys, "argv", ["lint_chapter.py", "--format", "json", "ep.md"]):
+                buf = io.StringIO()
+                with mock.patch("sys.stdout", buf):
+                    rc = lint_chapter.main()
+        finally:
+            os.chdir(old_cwd)
+        data = json.loads(buf.getvalue())
+        rules = [d["rule"] for d in data["reports"][0]["diagnostics"]]
+        self.assertIn("canon-name-casing", rules, "glossary terms were not auto-discovered from the Pillar 2 path")
+        self.assertEqual(rc, 1 if "canon-name-casing" in rules else 0)
 
     def test_mechanical_parenthetical_warns_and_fence_is_skipped(self):
         """#18: parentheticals are flagged at the episode-authoring gate; fenced code is skipped."""

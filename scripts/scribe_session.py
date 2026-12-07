@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import catalog  # noqa: E402
 import link_graph  # noqa: E402
 import lint_chapter  # noqa: E402
 import tier2  # noqa: E402
@@ -279,7 +280,7 @@ Crucial Directives:
     return strip_prompt_echo(raw, pass_label=f"{pass_label} chunk merge")
 
 
-ROLLING_GLOSSARY_REL = Path(".agents/context/rolling_glossary.md")
+ROLLING_GLOSSARY_REL = Path("_gm-materials/session-summaries/rolling_glossary.md")
 
 
 def session_glossary_terms(transcript: str, skip_titles: Optional[set] = None) -> List[Tuple[str, str]]:
@@ -299,21 +300,16 @@ def session_glossary_terms(transcript: str, skip_titles: Optional[set] = None) -
 
 
 def load_catalog_titles(repo_root: Path) -> set:
-    """Load lower-cased catalog.json titles of any tier, used to keep canon terms out of the rolling glossary."""
-    catalog_path = repo_root / ".agents" / "context" / "catalog.json"
-    titles: set = set()
-    if catalog_path.exists():
-        try:
-            data = json.loads(catalog_path.read_text(encoding="utf-8"))
-            entries = data.get("entries") if isinstance(data, dict) else None
-            if not isinstance(entries, list):
-                entries = []
-            for entry in entries:
-                if isinstance(entry, dict) and entry.get("title"):
-                    titles.add(str(entry["title"]).strip().lower())
-        except (OSError, ValueError, AttributeError, TypeError):  # ValueError covers JSONDecodeError + UnicodeDecodeError
-            pass
-    return titles
+    """Load lower-cased catalog.json titles of any tier, refreshing in Python if missing or stale."""
+    data = catalog.ensure_catalog(repo_root)
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return set()
+    return {
+        str(entry["title"]).strip().lower()
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("title")
+    }
 
 
 def parse_rolling_glossary(text: str) -> Dict[str, Dict[str, Any]]:
@@ -371,7 +367,7 @@ def update_rolling_glossary(
     skip_titles: Optional[set] = None,
 ) -> Path:
     """
-    Merge new session glossary terms into .agents/context/rolling_glossary.md.
+    Merge new session glossary terms into _gm-materials/session-summaries/rolling_glossary.md.
     Existing definitions are never overwritten (conflict resolution: first
     definition wins), except that an empty/placeholder definition is filled by a
     later non-empty one. Terms already present as Tier 1 catalog titles
@@ -765,7 +761,7 @@ def main() -> None:
     parser.add_argument("--skip-transcribe", action="store_true", help="Skip Whisper acoustic transcription and reuse existing transcript.")
     parser.add_argument("--recap", help="Path to a GM recap anchor markdown file (schema: level-1 '# ' title + recap body). Auto-discovers '<slug>_recap.md' beside the transcript if omitted.")
     parser.add_argument("--chunk-size", type=int, default=0, help="Transcript chunk size in words for chunked extraction (default: 0 = single pass). Chunks break at sentence boundaries and are merged via a link-graph-prioritised pass.")
-    parser.add_argument("--rolling-glossary", action=argparse.BooleanOptionalAction, default=True, help="Merge session glossary terms into .agents/context/rolling_glossary.md (default: enabled).")
+    parser.add_argument("--rolling-glossary", action=argparse.BooleanOptionalAction, default=True, help="Merge session glossary terms into _gm-materials/session-summaries/rolling_glossary.md (default: enabled).")
     parser.add_argument("--language", help="Whisper language code override (e.g. 'en', 'pt').")
     parser.add_argument("--dry-run", action="store_true", help="Perform extraction without writing output files.")
     parser.add_argument("--keep-alive", default="15m", help="Ollama model keep-alive duration (default: 15m).")
