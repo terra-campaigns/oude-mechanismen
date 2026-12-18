@@ -9,9 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **Rolling glossary relocated into Pillar 2 (`#128`)**: `.agents/context/rolling_glossary.md` moved to `_gm-materials/session-summaries/rolling_glossary.md` so encrypted Obsidian Sync replicates it between workstations (ADR 003; last writer wins on sync conflicts); it stays gitignored via the wholesale `_gm-materials/` entry and is still indexed as the sole `tier: 2` `glossary` entry in `catalog.json`, with its internal links excluded from `catalog.json`/`site.data`. `oude scribe`, `oude lint-wiki`, `lint_chapter.py --glossary`, and the Jekyll `data_extractor.rb` allowlist use the new path; `oude doctor --fix` migrates legacy on-disk/tracked copies and refreshes `catalog.json`. Documented in [Design 009](docs/designs/009_rolling_glossary_pillar2_relocation.md).
+## [0.11.0] - 2026-12-07
 
 ### Added
 
@@ -24,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added the safe Jekyll plugin `jekyll/_plugins/generator_emitter.rb` shipping `/assets/oude/*.js` and per-generator JSON from allowlisted `systems/generators/**` only (hidden/underscore segments skipped, symlinks rejected with `File.realpath` containment, `{import:...}` bundled via `JSON.generate`), and excluded `systems/generators/` from Tier 1 `catalog.json` indexing in `data_extractor.rb`.
   - Added `jekyll/_includes/generator.html` for in-page rendering with a re-roll button, `textContent`-only output after the `<br>`/formatting-tag pre-pass, and `#seed=` support, plus `node --test` vector tests and a CI DOM-sink grep guard.
   - Scaffolded and existing vaults keep `systems/generators/` out of the published site and Tier 1 indexing: added the `_config.yml` exclude to `templates/jekyll/_config.yml.template`, `systems/generators` to `templates/tier1_sources.yml.template` `exclude_paths`, and mirrored the exclusion in `scripts/lint_wiki.py` and `scripts/tier2.py` defaults (matching the hardcoded `data_extractor.rb` filter).
+
+### Changed
+
+- **Rolling glossary relocated into Pillar 2 (`#128`)**: `.agents/context/rolling_glossary.md` moved to `_gm-materials/session-summaries/rolling_glossary.md` so encrypted Obsidian Sync replicates it between workstations (ADR 003; last writer wins on sync conflicts); it stays gitignored via the wholesale `_gm-materials/` entry and is still indexed as the sole `tier: 2` `glossary` entry in `catalog.json`, with its internal links excluded from `catalog.json`/`site.data`. `oude scribe`, `oude lint-wiki`, `lint_chapter.py --glossary`, and the Jekyll `data_extractor.rb` allowlist use the new path; `oude doctor --fix` migrates legacy on-disk/tracked copies and refreshes `catalog.json`. Documented in [Design 009](docs/designs/009_rolling_glossary_pillar2_relocation.md).
 
 ### Fixed
 
@@ -415,7 +417,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `resources/filter_studio.html`: Standalone interactive generative UI studio for real-time preset blending, inking, grain, and lens flare placement.
   - GitHub Actions CI workflow verifying Python, Ruby, and Shell script syntax, ShellCheck, and comprehensive Markdown heading spacing rules on push and pull requests.
 
-[Unreleased]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.8.0...v0.9.0
