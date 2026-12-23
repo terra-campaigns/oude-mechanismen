@@ -31,14 +31,14 @@ To keep LLM token usage low, prevent hallucinations, and protect player privacy,
   Published Markdown notes indexed locally on build into `.agents/context/catalog.json` (gitignored derived cache). This is hard campaign canon.
 - **Tier 2 (Behind-the-Screen Rulings & Archival Notes)**:
   Structured GM rulings and faction-turn records in `_gm-materials/rulings/`, compiled by `oude tier2` into the derived `_gm-materials/.cache/tier2.json`, alongside de-personalised extraction notes (`_tactical_facts.md`, `_sensory_textures.md`) and 8-section archival session notes (`_session_notes.md`) in `_gm-materials/session-summaries/`, plus the gitignored `_gm-materials/session-summaries/rolling_glossary.md` (unverified session-new terms, retained at `tier: 2` in `catalog.json` until promoted).
-- **Tier 3 (Reference Material, Digests & Unplayed Prep)**:
-  Offline PDF rulebooks (kept on local disk only), structured digests in `_gm-materials/digests/` indexed locally into `.agents/context/references.json` (gitignored derived cache), and unplayed prep in `_gm-materials/session-preps/`. Influence and inspiration, never assumed canon unless confirmed at the table.
+- **Tier 3 (Reference Material, Digests, Unplayed Prep & Unformed Fragments)**:
+  Offline PDF rulebooks (kept on local disk only), structured digests in `_gm-materials/digests/` indexed locally into `.agents/context/references.json` (gitignored derived cache), unplayed prep in `_gm-materials/session-preps/`, and unformed page clippings or fleeting ideas in `_gm-materials/fragments/`. Influence and inspiration, never assumed canon unless confirmed at the table.
 
 ---
 
 ## Procedural Skill Catalogue
 
-When linked to your campaign vault, AI coding assistants (such as Antigravity, Claude Code, or Cursor) gain access to 11 specialised campaign skills:
+When linked to your campaign vault, AI coding assistants (such as Antigravity, Claude Code, or Cursor) gain access to 12 specialised campaign skills:
 
 | Skill | Trigger | Purpose | Key Deliverables |
 | :--- | :--- | :--- | :--- |
@@ -53,6 +53,7 @@ When linked to your campaign vault, AI coding assistants (such as Antigravity, C
 | **`lint-wiki`** | `/lint-wiki` | Health-checks the campaign wiki for broken links, stubs, and orphans | Markdown audit report & suggested fixes |
 | **`digest-book`** | `/digest-book <pdf_path>` | Deterministic PDF slice extraction + synthesis into a validated `_gm-materials/digests/<source>/` wiki | Hyperlinked entity notes, `manifest.json`, clean `references.json` |
 | **`crosslink-tiers`** | `/crosslink-tiers` | Cross-links Tier 1 canon and Tier 3 digests via hidden `{% comment %}` link blocks | Idempotent Obsidian-only cross-tier links, invisible on the Jekyll site |
+| **`capture-fragment`** | `/capture-fragment` | Captures single book-page images or fleeting typed ideas into `_gm-materials/fragments/` | Flat-schema stub notes, opt-in `assets/`, and Dataview `_index.md` |
 
 ---
 
@@ -152,7 +153,7 @@ When an agent runs commands in a sandboxed shell (`agy`, the Antigravity CLI, ca
    - These allow rules match the `PATH`-resolved `oude` (`BypassSandbox: true` runs), not `"$HOME/.local/bin/oude"` absolute-path calls in `BypassSandbox: false` shells.
    - `command(...)` alone only auto-approves prompts without overriding `BypassSandbox: false`, whereas `unsandboxed(...)` permits unsandboxed execution on accounts where unsandboxed rules are enabled.
 
-The ten shell-out campaign skills carry a concise runtime fallback note in their `## Sandboxed Terminals` section; `review-style` makes no shell calls, so it carries none.
+The ten shell-out campaign skills carry a concise runtime fallback note in their `## Sandboxed Terminals` section; `review-style` and `capture-fragment` make no shell calls, so they carry none.
 
 ---
 
