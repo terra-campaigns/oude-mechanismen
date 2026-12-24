@@ -11,7 +11,7 @@ A structured, interactive procedure to prepare the next session of a campaign. T
 ## Guiding Principles
 
 - **Iterative and Conversational**: Do not dump all steps in a single monolithic response. Guide the GM through each step one at a time, presenting options, incorporating their steer, and refining before advancing to the next step.
-- **Canon Grounding**: Draw consistently from Tier 1 published notes (`campaigns/`, `directory/`), Tier 2 active rulings (indexed in `_gm-materials/.cache/tier2.json`, sources in `_gm-materials/rulings/`), and Tier 3 reference digests and unplayed prep in `_gm-materials/digests/` and `_gm-materials/session-preps/`.
+- **Canon Grounding**: Draw consistently from Tier 1 published notes (`campaigns/`, `directory/`), Tier 2 active rulings (indexed in `_gm-materials/.cache/tier2.json`, sources in `_gm-materials/rulings/`), and Tier 3 reference digests and unplayed prep in `_gm-materials/digests/` and `_gm-materials/session-preps/`. Optionally consult `_gm-materials/fragments/` as a read-only pool of `status: unformed` inspiration stubs: silently skip if absent or empty, read YAML front matter through closing `---` (excluding `_index*.md`) and open full bodies only for matching stubs (respecting any inline partial-promotion notices), label surfaced seeds *Tier 3 — Unformed Fragment*, surface only when fitting (never force inclusion), and never link `_gm-materials/fragments/` from published Pillar 1 files.
 - **Setting Flavour**: Align tone, hazards, naming conventions, and aesthetics with the `## Campaign Specification` in `.agents/AGENTS.md`.
 - **Notebook-Centric Delivery, No Read-Aloud Text (#20)**: Prep is written for the GM's physical paper notebook used during session planning and play — ultra-terse bullet cues only. Never generate boxed narrative text (`> Table Read-Aloud`) or scripted monologue paragraphs; the GM improvises delivery from short descriptive cues. Deliver maximum operational density with minimum word count.
 
@@ -56,6 +56,7 @@ A structured, interactive procedure to prepare the next session of a campaign. T
 - **Expedition / Trail Mode**: Weather peculiarities, route hazards, toxic dusts, animal stampedes, equipment fatigue.
 - **Station / Facility Mode**: Environmental malfunctions (depressurisation, radiation leaks, electrical arcs, bulkheads locking, toxic coolant leaks, airlock failures).
 - Ensure each entry has concrete consequences suited to the game system: ability hindrances, gear damage, supply loss, temporal delays, or escalating danger.
+- Optionally check `_gm-materials/fragments/` for hazard ideas matching the current terrain or facility (see Guiding Principles).
 
 ### Step 4 — ENC: d6 Encounters Table (Small Tables Framework)
 
@@ -65,6 +66,7 @@ A structured, interactive procedure to prepare the next session of a campaign. T
   - **2–3: Uncommon** — distinct regional factions, corporate squads, rival haulers, or local enclaves. If a Monthly Faction Turn was triggered in Step 0, directly integrate active faction manoeuvres and territorial shifts into these encounters. Inquire whether the GM wants two contrasting factions or two distinct aspects/squads of a single faction.
   - **4–6: Common (Forward Levers)** — environmental baseline and local life. Preferentially structure these as active **propulsive levers** pulling the party toward further locations, stations, or sectors (e.g. distress calls, delivery contracts, or competing salvage teams).
 - **Dynamic Weave-Threads Integration**: If faction motivations or economic reasons for movement are underspecified, offer to run `weave-threads` midway through prep to unearth latent lore before locking in the encounters.
+- Optionally check `_gm-materials/fragments/` for creature, NPC, or oddity seeds fitting the Rare/Uncommon slots (see Guiding Principles).
 - Format each entry with two clear components:
   1. **Who/What is it?** (Sensory appearance, strange physical or biological trait).
   2. **What are they doing right now?** (Current activity, urgent motivation, or active predicament).
@@ -78,6 +80,7 @@ Prepare a tripartite discovery dossier for the location:
 3. **3 Routes & In-Location Movement Helper**:
    - **In-Location Movement Helper**: A generic, modular environmental helper for navigating within the camp, station, or settlement during local hazards (visibility limits, hazard mechanics, security checks), strictly excluding encounters so they remain managed by the encounter table.
    - **3 Outward Routes**: Three distinct routes, corridors, or transit paths leading out of the location, specifying travel time, terrain or hazard ratings, resource demands, and potential rewards.
+- Optionally check `_gm-materials/fragments/` for artefact or landmark seeds (see Guiding Principles).
 
 ### Step 6 — INF: d6 Table of Information & Rumours
 
@@ -87,6 +90,7 @@ Prepare a tripartite discovery dossier for the location:
   - Arbitrage intelligence, corporate directives, or salvage tips.
   - Unexplored sector hazards or mythic destination hints.
   - Half-truths, eerie warnings, and merchant exaggerations.
+- Optionally check `_gm-materials/fragments/` for rumour or clue seeds (see Guiding Principles).
 
 ### Step 7 — MAP: Map Updates & Cartography
 

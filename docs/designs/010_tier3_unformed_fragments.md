@@ -1,7 +1,7 @@
 # Tier 3 Unformed Fragments and Capture Skill
 
 * **Author:** `efsalvarenga`
-* **Status:** Proposed (post-review revision — light EGM review resolved, 2026-12-19)
+* **Status:** Approved — implemented in [PR #146](https://github.com/terra-campaigns/oude-mechanismen/pull/146) (light EGM review resolved 2026-12-19; maintainer implementation authorisation 2026-12-22; no separate Stage 9 run recorded)
 * **Review Record:** [007_design_010_egm_review.md](../reviews/007_design_010_egm_review.md)
 * **Follow-Up Issue:** [#142](https://github.com/terra-campaigns/oude-mechanismen/issues/142) (deterministic cache index past 50 entries)
 * **Date:** 2026-12-19

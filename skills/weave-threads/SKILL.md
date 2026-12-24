@@ -29,6 +29,7 @@ If the user provided a specific topic, faction, trade good, or character, confir
 ### Reference digests (Tier 3 canon)
 
 - Consult `.agents/context/references.json` (if absent on a fresh clone, run `oude digest` to regenerate it from `_gm-materials/digests/`) to find relevant digest files and sections matching the party's current location, trajectory, and encounters.
+- Optionally scan `status: unformed` stubs in `_gm-materials/fragments/` (read-only; silently skip if absent or empty; read YAML front matter through closing `---`, excluding `_index*.md`) as a secondary Tier 3 inspiration source. Open full stub bodies only for relevant matches (respecting any inline partial-promotion notices), and always label them *Tier 3 — Unformed Fragment*.
 
 ## What to produce
 
@@ -37,7 +38,7 @@ If the user provided a specific topic, faction, trade good, or character, confir
 Each suggestion should be:
 
 - **Actionable** — something the GM can introduce in the next 1–3 sessions.
-- **Grounded** — rooted in content that already exists in published notes, rulings, reference digests, or trade ledgers.
+- **Grounded** — rooted in content that already exists in published notes, rulings, reference digests, trade ledgers, or (as an optional secondary source, labelled *Tier 3 — Unformed Fragment*) `status: unformed` stubs in `_gm-materials/fragments/`.
 - **Connective** — it ties together two or more things that are currently unlinked or underused. Preference order:
   1. Connections between recent sessions and older published material (e.g. an element from early episodes that could resurface now).
   2. Economic anomalies or factional friction that reveal hidden lore (e.g. sudden markups, desperate resource shortages, corporate embargoes, or contraband restrictions).
@@ -75,13 +76,15 @@ If you find connections that already exist in the fiction but are not reflected 
 
 Format link additions the same way existing links are formatted in the repo (relative paths with `.md` extensions). Only add links where the connection is clearly established in the text — do not invent connections.
 
+**One-way link guard:** Never insert links to `_gm-materials/fragments/` inside published Pillar 1 files (`campaigns/`, `directory/`, `systems/`). Fragments may link outward to Tier 1, Tier 2, or Tier 3 notes, never the reverse.
+
 ## Procedure
 
 1. Read `.agents/AGENTS.md`.
 2. Inspect `.agents/context/catalog.json` and `_gm-materials/.cache/tier2.json` (targeted reads of `_gm-materials/rulings/*.md` when private opinions are relevant).
 3. Check `trading/index.md` (if present) for price skews or market anomalies.
 4. Check recent session logs in `campaigns/` using line ranges for recent developments.
-5. Consult Tier 3 digests via `.agents/context/references.json` (regenerate via `oude digest` if absent on a fresh clone).
+5. Consult Tier 3 digests via `.agents/context/references.json` (regenerate via `oude digest` if absent on a fresh clone), and optionally consult `_gm-materials/fragments/` per *Reference digests (Tier 3 canon)* above.
 6. Build a mental map of active PCs, unresolved contracts, unvisited directory locations, and NPCs with empty `links_in`.
 7. If exploring market or economic anomalies, engage the GM iteratively with 2–3 potential lore explanations before locking in the final thread.
 8. Identify the strongest thread candidates (up to 3) and rank by natural fit and depth.
@@ -90,8 +93,9 @@ Format link additions the same way existing links are formatted in the repo (rel
 
 ## Rules
 
-- Never invent new canon unilaterally. Every suggestion must be grounded in existing repo content, reference digests, or confirmed rulings.
+- Never invent new canon unilaterally. Every suggestion must be grounded in existing repo content, reference digests, or confirmed rulings (unformed fragments from `_gm-materials/fragments/` are an optional secondary Tier 3 source and must always be labelled *Tier 3 — Unformed Fragment*).
 - Treat anomaly hypotheses as Tier 3 possibilities until the GM selects or refines them in conversation.
+- Never insert links to `_gm-materials/fragments/` into published Pillar 1 files.
 - Do not spoil content the party hasn't encountered yet by writing it into session logs. Suggestions go into the artifact.
 - Suggestions should feel like they were always there, waiting to be noticed — not bolted on.
 - Keep the artifact concise: 3 suggestions max, each no longer than a short paragraph.
