@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-24
+
 ### Added
 
 - **Tier 3 unformed fragments and `capture-fragment` skill — Design 010**:
@@ -424,7 +426,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `resources/filter_studio.html`: Standalone interactive generative UI studio for real-time preset blending, inking, grain, and lens flare placement.
   - GitHub Actions CI workflow verifying Python, Ruby, and Shell script syntax, ShellCheck, and comprehensive Markdown heading spacing rules on push and pull requests.
 
-[Unreleased]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.9.0...v0.9.1
