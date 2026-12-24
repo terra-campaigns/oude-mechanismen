@@ -10,7 +10,7 @@ Capture an **unformed Tier 3 fragment** under `_gm-materials/fragments/` without
 
 Fragments hold single book-page clippings, fleeting GM ideas, or small stacked clusters of related items. They are always **influence and possibility — never automatic canon**.
 
-This skill makes no shell calls, requires no Python indexer, and does not modify `.agents/context/catalog.json`, `_gm-materials/.cache/tier2.json`, or `.agents/context/references.json`.
+This skill invokes no `oude` or `bundle` CLI commands, requires no Python indexer, and does not modify `.agents/context/catalog.json`, `_gm-materials/.cache/tier2.json`, or `.agents/context/references.json`. (Opt-in local binary image retention may use a basic filesystem copy such as `mkdir -p` / `cp` when native file tools are text-only, falling back to manual placement if unavailable.)
 
 ## Storage Layout & Schema
 
@@ -19,7 +19,7 @@ _gm-materials/fragments/
 ├── _index.md                 # Scaffolded once; Obsidian Dataview tables (never edited per capture)
 ├── <slug>.md                 # One stub per concept (single capture or stacked cluster)
 └── assets/                   # Created only when the GM explicitly asks to keep an image
-    └── <slug>_<book_slug>_p<page>.<ext>
+    └── <slug>_<book_slug>_p<sanitised_page>[_<n>].<ext>
 ```
 
 ### Canonical Front Matter
@@ -46,13 +46,13 @@ promoted_to: null
 
 ### Naming & Formatting Rules
 
-- **Stub slug grammar:** Lowercase ASCII `snake_case` matching `^[a-z0-9][a-z0-9_-]*$` (prevents case collisions between macOS APFS and Linux). Leading `_` and `.` are forbidden; `_index` is reserved.
+- **Stub slug grammar:** Lowercase ASCII slug (letters, digits, underscores, or hyphens) matching `^[a-z0-9][a-z0-9_-]*$` (prevents case collisions between macOS APFS and Linux). Leading `_` and `.` are forbidden; `_index` is reserved.
 - **Non-clobber check:** Before creating a new stub, verify no `<slug>.md` already exists under `_gm-materials/fragments/` in **any** status (`unformed`, `promoted`, or `archived`). Resolve collisions deterministically (`_2`, `_3`, or a GM-chosen slug).
-- **Opt-in asset naming:** Preserve the original file extension (`.png`, `.jpg`, `.jpeg`, `.webp`). Sanitise page tokens by replacing `/` with `-` and spaces with `_`:
+- **Opt-in asset naming:** Preserve the original file extension (`.png`, `.jpg`, `.jpeg`, `.webp`). Derive `<book_slug>` by lowercasing the book title, dropping punctuation, and joining words with underscores (shortened cleanly if long); sanitise page tokens by replacing `/` with `-` and spaces with `_`:
   - Mode A numbered clipping: `assets/<slug>_<book_slug>_p<sanitised_page>[_<n>].<ext>`
   - Mode A pageless clipping or Mode B sketch: `assets/<slug>_<YYYYMMDD>[_<n>].<ext>`
   - Apply non-clobber suffixing (`_2`, `_3`, ...) if the target filename already exists.
-  - Keep saved images cropped and lightweight (well under Obsidian Sync Standard's 5 MB per-file limit), and remind the GM to ensure image sync is enabled on both workstations when opting in.
+  - Keep saved images cropped and lightweight (well under Obsidian Sync Standard's 5 MB per-file limit), and remind the GM to ensure image sync is enabled on all synced devices when opting in.
 - **Body structure:**
   - Start with `# <Title>` followed by a blank line.
   - Use append-only dated `##` subsections:
@@ -60,8 +60,8 @@ promoted_to: null
     - Page range: `## Clipping — <Book>, pp. <A>–<B> (YYYY-MM-DD)`
     - Pageless clipping: `## Clipping — <Book> (YYYY-MM-DD)`
     - Typed idea: `## Idea — <Short Label> (YYYY-MM-DD)`
-  - Immediately beneath each `## Clipping` heading, add a compact bibliographic line so the page remains locatable without retaining the image: `**Source:** <Book> (<Author>), p. <Page> — *<Section>*` (omitting optional fields when unknown).
-  - Embed any opt-in kept image directly beneath that line using a stub-relative path: `![<Book> p. <Page>](assets/<filename>)`.
+  - Immediately beneath each `## Clipping` heading, add a compact bibliographic line so the page remains locatable without retaining the image: `**Source:** <Book> (<Author>), p. <Page> — *<Section>*` (use `pp. <A>–<B>` for ranges, omit page for pageless clippings, and omit `(<Author>)` or `— *<Section>*` when unknown).
+  - Embed any opt-in kept image directly beneath that line using a stub-relative path: `![<Book> p. <Page>](assets/<filename>)` (adjusting page label for ranges or pageless clippings).
   - Keep any optional `### Potential Campaign Ties (Tier 3 — Unformed)` bullets **inside** the relevant `##` subsection so future append-only stacking never orphans them.
 - **Links & voice:** Use relative Markdown links only (no `[[wikilinks]]`), with a blank line immediately after every heading (`#`–`######`). Use British English for agent-authored summaries, headings, and hooks; preserve verbatim GM phrasing (Mode B) and quoted book excerpts (Mode A) as-is.
 - **One-way link invariant:** Fragments may link outward to Tier 1, Tier 2, or Tier 3 notes. Never insert links to `_gm-materials/fragments/` inside published Pillar 1 files (`campaigns/`, `directory/`, `systems/`).
@@ -91,9 +91,9 @@ promoted_to: null
 
 ### Step 3 — Opt-In Campaign Grounding (Zero-Index by Default)
 
-- Do **not** read `.agents/context/catalog.json`, `_gm-materials/.cache/tier2.json`, or `.agents/context/references.json` during routine capture.
+- Do **not** read `.agents/context/catalog.json`, `_gm-materials/.cache/tier2.json`, or `.agents/context/references.json` during routine capture; derive concise lowercase `tags:` directly from the capture itself (or use `tags: []`).
 - Only when the GM explicitly asks for campaign grounding or names an existing campaign entity:
-  - Read `.agents/context/catalog.json`, `_gm-materials/.cache/tier2.json`, and `.agents/context/references.json` (silently skipping any absent cache without shelling out), plus `.agents/AGENTS.md` (`## Campaign Specification`).
+  - Perform targeted lookups for the named entity or topic across `.agents/context/catalog.json`, `_gm-materials/.cache/tier2.json`, and `.agents/context/references.json` (silently skipping any absent cache without invoking CLI commands), and read `.agents/AGENTS.md` (`## Campaign Specification`) rather than loading whole caches.
   - Suggest relevant `tags:` and 1–3 brief `### Potential Campaign Ties (Tier 3 — Unformed)` bullets inside the new `##` subsection.
 
 ### Step 4 — Write or Stack
@@ -133,14 +133,14 @@ SORT updated DESC
 ````
 
 - **Threshold advisory (`N = 50`):**
-  - If the total number of stub files under `_gm-materials/fragments/` (excluding `_index.md` and conflict copies of `_index.md`) exceeds 50, emit a single-line advisory pointing to [issue #142](https://github.com/terra-campaigns/oude-mechanismen/issues/142) (deterministic fragment cache index).
+  - If the total number of top-level `*.md` stub files directly under `_gm-materials/fragments/` (excluding `_index.md` and `*conflict*` copies of `_index.md`; regular-stub `*conflict*` copies still count until reconciled) exceeds 50, emit a single-line advisory pointing to [issue #142](https://github.com/terra-campaigns/oude-mechanismen/issues/142) (deterministic fragment cache index).
 
 ### Step 5 — Lifecycle Updates
 
-When invoked to update a fragment's status (`unformed → promoted | archived`, `archived → unformed`, or `promoted → archived`):
+When invoked to update a fragment's status (`unformed → promoted | archived`, `archived → unformed`, or `promoted → archived`; direct `promoted → unformed` is disallowed — archive or create a new stub instead):
 
-- Edit **only** YAML front matter fields (`status`, `updated`, `promoted_to`).
-- `status: promoted` requires a non-null vault-relative Tier 1 or Tier 2 path in `promoted_to:` (scalar string).
+- Edit **only** YAML front matter fields (`status`, `updated`, `promoted_to`), except for the inline partial-promotion note described below.
+- `status: promoted` requires a non-null vault-relative Tier 1 or Tier 2 path in `promoted_to:` (scalar string). On `promoted → archived`, preserve `promoted_to:` for provenance (it continues to render in the `Promoted & Archived` table).
 - Using a fragment seed inside `_gm-materials/session-preps/` is unplayed Tier 3 prep, not canon promotion; move spent non-canon fragments to `archived` instead.
-- If a single item inside a stacked cluster is promoted while sibling items remain `unformed`, note the promotion inline in that subsection or split the promoted item out into its own stub.
+- If a single item inside a stacked cluster is promoted while sibling items remain `unformed`, note the promotion inline in that subsection (the sole exception to front-matter-only edits; consulting skills should respect inline promotion notices when opening a stub body) or split the promoted item out into its own stub.
 - **Copyright reminder:** When promoting Mode A sourcebook material into Pillar 1 public Git, remind the GM to adapt and paraphrase it into original campaign notes rather than pasting verbatim copyrighted book prose.

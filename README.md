@@ -153,7 +153,7 @@ When an agent runs commands in a sandboxed shell (`agy`, the Antigravity CLI, ca
    - These allow rules match the `PATH`-resolved `oude` (`BypassSandbox: true` runs), not `"$HOME/.local/bin/oude"` absolute-path calls in `BypassSandbox: false` shells.
    - `command(...)` alone only auto-approves prompts without overriding `BypassSandbox: false`, whereas `unsandboxed(...)` permits unsandboxed execution on accounts where unsandboxed rules are enabled.
 
-The ten shell-out campaign skills carry a concise runtime fallback note in their `## Sandboxed Terminals` section; `review-style` and `capture-fragment` make no shell calls, so they carry none.
+The ten shell-out campaign skills carry a concise runtime fallback note in their `## Sandboxed Terminals` section; `review-style` and `capture-fragment` invoke no `oude` or `bundle` CLI commands, so they carry none (note: `capture-fragment` may use a basic filesystem copy such as `cp` when retaining opt-in binary images on harnesses with text-only file tools).
 
 ---
 
