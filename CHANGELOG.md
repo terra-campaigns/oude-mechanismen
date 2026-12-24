@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-24
+
+### Added
+
+- **Tier 3 unformed fragments and `capture-fragment` skill — Design 010**:
+  - Added `skills/capture-fragment/SKILL.md` (registered in `NON_SHELL_OUT_SKILLS`, zero new Python scripts or CLI subcommands) for capturing single sourcebook-page images (Mode A, vision required with `[illegible]` markers) or fleeting typed ideas (Mode B) into `_gm-materials/fragments/<slug>.md` with flat, Obsidian-Properties-UI-safe YAML front matter, lowercase ASCII `snake_case` slugs, all-status non-clobber checks, append-only stacking, opt-in image retention under `_gm-materials/fragments/assets/` (never deleting GM-owned local files), zero-index capture by default with opt-in grounding, a once-scaffolded null-safe Obsidian Dataview `_index.md`, a 3-state upward-canon lifecycle (`unformed | promoted | archived`), and a `>50` stub advisory pointing to [#142](https://github.com/terra-campaigns/oude-mechanismen/issues/142).
+  - Updated `skills/prep-session/SKILL.md`, `skills/weave-threads/SKILL.md`, and `skills/lookup-context/SKILL.md` to consult `_gm-materials/fragments/` read-only as an optional secondary Tier 3 source labelled *Tier 3 — Unformed Fragment*, enforcing strict one-way linking out of Pillar 2.
+  - Updated `AGENTS.md`, `templates/AGENTS.md.template`, `templates/tier1_sources.yml.template`, `README.md`, and [ADR 003](docs/adr/003_dual_workstation_topology_and_semantic_wiki_ingestion.md) to document `_gm-materials/fragments/` and the 12th skill.
+
 ## [0.11.0] - 2026-12-07
 
 ### Added
@@ -417,7 +426,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `resources/filter_studio.html`: Standalone interactive generative UI studio for real-time preset blending, inking, grain, and lens flare placement.
   - GitHub Actions CI workflow verifying Python, Ruby, and Shell script syntax, ShellCheck, and comprehensive Markdown heading spacing rules on push and pull requests.
 
-[Unreleased]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/terra-campaigns/oude-mechanismen/compare/v0.9.0...v0.9.1

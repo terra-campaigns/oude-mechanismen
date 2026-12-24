@@ -2089,7 +2089,7 @@ class TestSkillHygieneInvariants(unittest.TestCase):
         "scribe-session",
         "weave-threads",
     )
-    NON_SHELL_OUT_SKILLS = ("review-style",)
+    NON_SHELL_OUT_SKILLS = ("capture-fragment", "review-style")
 
     def test_skills_have_no_legacy_fallbacks_or_invalid_agy_rules(self):
         """Ensure skills and docs omit legacy script fallbacks and invalid agy rule syntax."""
